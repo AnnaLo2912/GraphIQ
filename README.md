@@ -16,12 +16,13 @@ than traditional RAG — and when it does not.**
 
 ## Status
 
-**Phase 1 — Understanding Knowledge Graphs — complete (working against AuraDB).**
+**Phase 2 — PDF Ingestion — complete.**
 
-- Phase 0 scaffold: separated frontend/backend, config via `backend/.env`.
-- Phase 1: manual Einstein knowledge graph built and traversed in Neo4j (AuraDB),
-  with the Neo4j client, schema module, and live `/health` connectivity check.
-- No RAG / GraphRAG / PDF processing / embeddings / entity extraction yet.
+- Phase 0: separated frontend/backend scaffold + config.
+- Phase 1: manual Einstein knowledge graph built and traversed in Neo4j (AuraDB).
+- Phase 2: PDF text extraction with page-level provenance (PyMuPDF): all 6
+  corpus PDFs extracted to `data/processed/extracted_text/`.
+- Next: chunking (Phase 3). No embeddings / entity extraction / RAG yet.
 
 ---
 
@@ -75,18 +76,18 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 
 ---
 
-## Features (planned)
+## Features
 
-- Upload research papers (PDF)
-- Extract text with page-level provenance
-- Chunk documents
-- Embed chunks → FAISS vector index
-- Extract entities & relationships → Neo4j knowledge graph
-- Four query modes: Traditional RAG, GraphRAG, Hybrid RAG
-- Grounded answers with sources / pages / evidence / graph context
-- Interactive knowledge-graph visualization (React Flow)
-- A "how was this answer generated?" explanation panel
-- Benchmarking module comparing the retrieval approaches
+- [x] **Upload research papers (PDF)** — files placed in `data/raw/`
+- [x] **Extract text with page-level provenance** — PyMuPDF → `data/processed/extracted_text/`
+- [ ] Chunk documents (Phase 3)
+- [ ] Embed chunks → FAISS vector index
+- [ ] Extract entities & relationships → Neo4j knowledge graph
+- [ ] Query modes: Traditional RAG, GraphRAG, Hybrid RAG
+- [ ] Grounded answers with sources / pages / evidence / graph context
+- [ ] Interactive knowledge-graph visualization (React Flow)
+- [ ] A "how was this answer generated?" explanation panel
+- [ ] Benchmarking module comparing the retrieval approaches
 
 ---
 

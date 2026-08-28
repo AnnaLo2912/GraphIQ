@@ -768,4 +768,204 @@ You can also view the graph in the Neo4j Browser at your Aura console.
 
 ---
 
-*(Next section added in Phase 2 — PDF Ingestion.)*
+## Phase 2 — PDF Ingestion
+
+In Phase 2 we extract the **text** from your research PDFs **before** any AI is
+involved. The goal is to get clean, machine-readable text with **page-level
+provenance** — every piece of text knows which document and which page it came
+from.
+
+### PDF extraction
+
+**Simple Definition**
+
+PDF extraction reads the text out of a PDF file so we can work with it as
+plain text.
+
+**Real-world Analogy**
+
+Like OCR/typing a printed page into a Word document — you end up with the words,
+not the pictures.
+
+**Technical Explanation**
+
+A PDF stores *rendering instructions* (glyphs, positions), not simple text. A
+library like **PyMuPDF** interprets those instructions and returns the text per
+page (and can render images, tables, etc.).
+
+**Small Example**
+
+```python
+import pymupdf
+pdf = pymupdf.open("paper.pdf")
+page = pdf.load_page(0)
+text = page.get_text("text")
+```
+
+**How GraphIQ Implements It**
+
+`pdf_loader.extract_pdf()` opens the file with PyMuPDF and reads text from every
+page, one at a time.
+
+**Important Code**
+
+`backend/app/ingestion/pdf_loader.py` — `extract_pdf()`.
+
+**Why We Need It**
+
+It is the first step of the whole pipeline; without text we have nothing to
+chunk or embed.
+
+**What Happens Without It**
+
+We can only retrieve from whole unprocessed files (no per-page search).
+
+**Common Mistakes**
+
+- Assuming PDFs always contain extractable text (scanned PDFs need OCR).
+- Forgetting that `get_text` may return empty for image-only or
+  scanned pages.
+
+**Viva Questions**
+
+- Q: Why can't we just open a PDF like a text file?
+  A: Because a PDF stores glyphs/positions, not necessarily structured text, so
+  a library must interpret it.
+
+---
+
+### Page-level provenance
+
+**Simple Definition**
+
+Provenance means knowing exactly **where** a piece of information came from. Here
+it means: for each extracted page, we remember the document id, filename, and
+page number.
+
+**Real-world Analogy**
+
+A citation in an essay — a footnote that says "source, page 27".
+
+**Technical Explanation**
+
+Each `PageText` record carries `document_id`, `filename`, and `page_number`, so
+at retrieval time we can trace any text back to its source.
+
+**How GraphIQ Implements It**
+
+`models.PageText` and `models.ExtractedDocument` store this metadata; the loader
+fills it in from the PDF.
+
+**Important Code**
+
+`backend/app/ingestion/models.py` — `PageText`, `ExtractedDocument`.
+
+**Why We Need It**
+
+It is the foundation of GraphIQ's evidence/source display: the UI can tell the
+user *which paper and which page* an answer came from.
+
+**What Happens Without It**
+
+We could retrieve text but not tell the user where it came from (bad for
+trust and for the seminar demo).
+
+**Common Mistakes**
+
+- Losing the page number when joining text across pages.
+- Using a random id each run so the same document gets a different id (breaks
+  provenance). We hash the filename instead.
+
+**Viva Questions**
+
+- Q: What is provenance and why is it important?
+  A: It records where each fact came from (document + page), enabling
+  source-grounded, verifiable answers.
+
+---
+
+### Document metadata
+
+**Simple Definition**
+
+Metadata is information *about* the document rather than its body text (e.g.
+title, author, page count).
+
+**Technical Explanation**
+
+We capture the page count and the PDF's embedded metadata fields (title,
+author, etc.) when present. Some PDFs (like `Microsoft_GraphRag.pdf`) have no
+embedded metadata, so we handle that gracefully.
+
+**How GraphIQ Implements It**
+
+`ExtractedDocument.page_count` and `ExtractedDocument.metadata`.
+
+**Why We Need It**
+
+Useful for the Documents page and for filtering during evaluation.
+
+**What Happens Without It**
+
+Less context about each document; cannot show page counts in the UI.
+
+**Common Mistakes**
+
+- Assuming every PDF has title/author metadata (most academic PDFs do not).
+
+---
+
+### Text normalization
+
+**Simple Definition**
+
+Cleaning raw extracted text so it is consistent (line endings, spacing, blanks).
+
+**Technical Explanation**
+
+We collapse line endings, trim whitespace, collapse multiple spaces, and remove
+excess blank lines so downstream chunking/embedding sees tidy text.
+
+**How GraphIQ Implements It**
+
+`pdf_loader.normalize_text()`.
+
+**Why We Need It**
+
+Raw extracted text can have odd spacing/line breaks; clean text chunks better
+and embeds more consistently.
+
+**What Happens Without It**
+
+Messy text → noisy chunks → worse retrieval.
+
+**Common Mistakes**
+
+- Destroying meaningful paragraph breaks by over-normalising.
+- Normalising too little so whitespace varies.
+
+---
+
+## Running Phase 2 ingestion
+
+From `backend/` (venv active):
+
+```bash
+python -m scripts.ingest_documents
+```
+
+Output (for your corpus):
+
+```
+[+] Microsoft_GraphRag.pdf: 26 pages, 89555 chars -> 116f038157e3123f.json
+... (all 6 extracted)
+Done. 6 extracted, 0 failed, 6 total.
+```
+
+Extracted JSON is written to `data/processed/extracted_text/` and is **gitignored**
+(contains copyrighted research content). Re-running is idempotent because the
+document id is a hash of the filename.
+
+---
+
+*(Next section added in Phase 3 — Chunking.)*
