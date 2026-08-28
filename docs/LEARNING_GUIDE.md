@@ -968,4 +968,172 @@ document id is a hash of the filename.
 
 ---
 
-*(Next section added in Phase 3 — Chunking.)*
+## Phase 3 — Chunking
+
+In Phase 3 we split each document into smaller, overlapping **chunks**. This is a
+foundational step for both embedding (Phase 8) and LLM-based extraction
+(Phase 4).
+
+### Why chunking is required
+
+**Simple Definition**
+
+Chunking means cutting a long document into smaller, self-contained pieces that
+we can process, embed, and retrieve individually.
+
+**Real-world Analogy**
+
+Like splitting a long book into chapters, then paragraphs: you can reference a
+specific paragraph without carrying the whole book around.
+
+**Technical Explanation**
+
+Two reasons we chunk:
+1. **LLM context windows are limited** — Gemma 7B only "sees" a fixed number of
+   tokens. A whole paper is too big to fit.
+2. **Retrieval precision** — embedding/retrieving a small, focused passage is far
+   more accurate than a giant blob that mixes many topics.
+
+**Small Example**
+
+A 2000-word paper split into chunks of 200 words gives ~10 retrievable units
+instead of one huge unit.
+
+**How GraphIQ Implements It**
+
+`ingestion/chunker.py` splits each page's text into word-windows.
+
+**Important Code**
+
+`chunk_page_text()` and `chunk_document()` in `chunker.py`.
+
+**Why We Need It**
+
+Without chunks, we cannot fit documents into the model or retrieve precise
+evidence.
+
+**What Happens Without It**
+
+We'd have to feed entire papers to the model (too big) or match whole documents
+(imprecise).
+
+**Common Mistakes**
+
+- Chunking **across** page boundaries and losing page provenance (we chunk
+  **within** each page so every chunk maps to one page).
+- Making chunks too large (dilutes recall) or too small (breaks context).
+
+**Viva Questions**
+
+- Q: Why can't we just feed the whole document to the LLM?
+  A: Context-window limits and retrieval precision both demand smaller units.
+
+---
+
+### Chunk size and overlap
+
+**Simple Definition**
+
+- **Chunk size** = how much text each chunk holds (e.g. 200 words).
+- **Overlap** = how much of a chunk is repeated in its neighbour (e.g. 50 words).
+
+**Real-world Analogy**
+
+Feeding a long string through your hands with a bit of overlap so you don't drop
+information where chunks meet.
+
+**Technical Explanation**
+
+We slide a fixed-size window over the words with a step of `size - overlap`,
+so consecutive chunks share `overlap` words. This keeps context that straddles
+a boundary from being lost.
+
+```
+chunk0: [words 0..199]
+chunk1: [words 150..349]   (50-word overlap with chunk0)
+chunk2: [words 300..499]
+```
+
+**How GraphIQ Implements It**
+
+`_window_chunks(words, window, overlap)`; defaults `CHUNK_SIZE_WORDS=200`,
+`CHUNK_OVERLAP_WORDS=50` in `settings`.
+
+**Important Code**
+
+`_window_chunks()` in `chunker.py`; config in `app/config/settings.py`.
+
+**Why We Need It**
+
+Overlap prevents important context from being cut in half at a boundary.
+
+**What Happens Without It**
+
+A sentence split across two chunks is incomplete in each, hurting retrieval and
+the answer.
+
+**Common Mistakes**
+
+- Overlap ≥ size (degenerates to no movement).
+- Not tuning size to the model's typical token-per-chunk comfort.
+
+**Viva Questions**
+
+- Q: Why use overlap?
+  A: So context spanning a chunk boundary is preserved in both neighbouring
+  chunks.
+
+---
+
+### Chunk quality and trade-offs
+
+**Simple Definition**
+
+Good chunks are small enough to be precise and large enough to be
+self-contained.
+
+**Trade-offs**
+
+| Chunk size | Pros                    | Cons                    |
+|------------|-------------------------|-------------------------|
+| Too small  | precise, high recall    | context split, many chunks |
+| Too large  | self-contained context  | diluted relevance, may overflow context |
+
+**How GraphIQ Implements It**
+
+Word-count-based chunking with a configurable size/overlap you can tune per
+corpus.
+
+**Common Mistakes**
+
+- Copy-pasting "optimal" numbers without testing them on your own documents.
+
+**Viva Questions**
+
+- Q: What's the trade-off of a large chunk size?
+  A: More self-contained context but lower retrieval precision.
+
+---
+
+## Running Phase 3 chunking
+
+From `backend/` (venv active):
+
+```bash
+python -m scripts.chunk_documents
+```
+
+Output:
+
+```
+Microsoft_GraphRag.pdf: 26 pages -> 101 chunks
+... (all 6)
+Done. Total chunks: 566
+```
+
+Chunk JSON is written to `data/processed/chunks/` and is **gitignored** (contains
+copyrighted paper text).
+
+---
+
+*(Next section added in Phase 4 — Entity & Relationship Extraction.)*

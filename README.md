@@ -16,13 +16,13 @@ than traditional RAG — and when it does not.**
 
 ## Status
 
-**Phase 2 — PDF Ingestion — complete.**
+**Phase 3 — Chunking — complete.**
 
 - Phase 0: separated frontend/backend scaffold + config.
-- Phase 1: manual Einstein knowledge graph built and traversed in Neo4j (AuraDB).
-- Phase 2: PDF text extraction with page-level provenance (PyMuPDF): all 6
-  corpus PDFs extracted to `data/processed/extracted_text/`.
-- Next: chunking (Phase 3). No embeddings / entity extraction / RAG yet.
+- Phase 1: manual Einstein knowledge graph in Neo4j (AuraDB).
+- Phase 2: PDF text extraction with page-level provenance (PyMuPDF).
+- Phase 3: word-based chunking with overlap → `data/processed/chunks/` (566 chunks).
+- Next: entity + relationship extraction (Phase 4). No embeddings / RAG yet.
 
 ---
 
@@ -80,7 +80,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 
 - [x] **Upload research papers (PDF)** — files placed in `data/raw/`
 - [x] **Extract text with page-level provenance** — PyMuPDF → `data/processed/extracted_text/`
-- [ ] Chunk documents (Phase 3)
+- [x] **Chunk documents** — word-based chunks with overlap → `data/processed/chunks/`
 - [ ] Embed chunks → FAISS vector index
 - [ ] Extract entities & relationships → Neo4j knowledge graph
 - [ ] Query modes: Traditional RAG, GraphRAG, Hybrid RAG

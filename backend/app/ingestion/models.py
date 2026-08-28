@@ -30,3 +30,15 @@ class ExtractedDocument(BaseModel):
     total_chars: int
     metadata: dict = Field(default_factory=dict, description="PDF metadata if any")
     pages: list[PageText] = Field(default_factory=list)
+
+
+class Chunk(BaseModel):
+    """A retrievable piece of text with full provenance."""
+
+    chunk_id: str = Field(description="Unique id for this chunk")
+    document_id: str = Field(description="Stable id for the source document")
+    filename: str = Field(description="Original PDF filename")
+    page_number: int = Field(ge=1, description="1-based page this chunk came from")
+    chunk_index: int = Field(ge=0, description="Chunk's position within the document")
+    text: str = Field(description="The chunk text")
+    word_count: int = Field(description="Approximate number of words in the chunk")

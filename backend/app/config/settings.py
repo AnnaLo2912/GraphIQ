@@ -50,6 +50,10 @@ class Settings:
         # Retrieval defaults (used from later phases)
         self.default_top_k: int = int(_get("DEFAULT_TOP_K", "5"))
 
+        # Chunking (Phase 3): chunk size in words and overlap between neighbours
+        self.chunk_size_words: int = int(_get("CHUNK_SIZE_WORDS", "200"))
+        self.chunk_overlap_words: int = int(_get("CHUNK_OVERLAP_WORDS", "50"))
+
 
 # A single shared instance so every module reads the same values.
 settings = Settings()

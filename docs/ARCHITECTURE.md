@@ -7,6 +7,8 @@ phase.
   connectivity check).
 - **Phase 2** populated `ingestion/` with PDF text extraction (PyMuPDF) and
   page-level provenance, writing to `data/processed/extracted_text/`.
+- **Phase 3** added `ingestion/chunker.py` (word-based, overlapping chunks),
+  writing to `data/processed/chunks/`.
 
 Embeddings/retrieval/evaluation modules are still stubs until their phases.
 
