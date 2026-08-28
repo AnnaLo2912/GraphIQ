@@ -13,8 +13,10 @@ phase.
   chunks via local Gemma 7B), writing to `data/processed/extractions/`.
 - **Phase 5** extended `graph/` to build the extracted Document/Chunk/Entity
   graph in Neo4j from those extractions.
+- **Phase 6** added `retrieval/` with graph retrieval: keyword entity linking,
+  subgraph/multi-hop expansion, and grounded evidence collection.
 
-Embeddings/retrieval/evaluation modules are still stubs until their phases.
+Embeddings and evaluation modules are still stubs until their phases.
 
 ---
 
@@ -196,7 +198,7 @@ frontend/
 | `backend/app/graph/`   | Neo4j connectivity, schema, builder, graph retrieval    |
 | `backend/app/llm/`     | Ollama client, extraction, generation                   |
 | `backend/app/embeddings/`| embedding wrapper + FAISS index                      |
-| `backend/app/retrieval/`| vector / graph / hybrid retrievers                    |
+| `backend/app/retrieval/`| entity linking + graph traversal (vector/hybrid pending)  |
 | `backend/app/evaluation/`| benchmarking module                                  |
 | `backend/app/config/`  | central settings (`.env`)                               |
 | `frontend/src/pages/`  | route-level UI pages                                    |

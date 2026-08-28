@@ -1379,4 +1379,142 @@ names).
   injection).
 - 62 unit tests + 2 live integration tests pass across Phases 0-5.
 
-*(Next section added in Phase 6 — Graph Retrieval.)*
+---
+
+## Phase 6 — Graph Retrieval
+
+With the knowledge graph built, we can finally *use* it. Phase 6 answers the
+question: given a natural-language question, **which part of the graph is
+relevant**, and **which chunks support the answer**? That retrieved subgraph +
+evidence is exactly what the generation step (Phase 7) will feed to the LLM.
+
+### Why graph retrieval is required
+
+**Simple Definition**
+
+Retrieval turns a question into a small, relevant slice of the graph — the
+entities it mentions, their relationships, and the source chunks they came from.
+
+**Real-world Analogy**
+
+Like a librarian who, given a question, walks to the right section of the
+catalogue, pulls the relevant index cards, and hands you the source books that
+support them.
+
+**Technical Explanation**
+
+A graph is only useful if we can *find* things in it. Retrieval is the bridge
+between "a question in plain English" and "the subgraph + evidence the model
+should reason over." In full GraphRAG, retrieval also prunes the graph down to a
+manageable context window.
+
+**Small Example**
+
+For *"How does GraphRAG relate to RAG?"* retrieval returns:
+
+- matched entities: `GraphRAG`, `RAG`
+- edges: `GraphRAG -[EXTENDS]-> RAG`, `GraphRAG -[USES]-> Knowledge Graph`
+- evidence: the chunks that mention those entities
+
+**How GraphIQ Implements It**
+
+`retrieval/entity_linker.py` matches the question to entity names;
+`retrieval/graph_retriever.py` traverses from those entities (1-hop or multi-hop)
+and collects evidence chunks; `retrieval/queries.py` holds the Cypher;
+`scripts/query_graph.py` is the CLI to try it.
+
+**Why We Need It**
+
+Without retrieval, we cannot find the relevant subgraph, and the LLM would get
+either nothing or the entire graph.
+
+### Step 1 — Matching the question to entities (no embeddings yet)
+
+The full GraphRAG pipeline uses embeddings (Phase 8) to map a question to graph
+entities. Until then we use a simple, transparent **keyword matcher**
+(`match_entities`):
+
+- An entity matches if its lower-cased name appears as a substring of the query
+  (e.g. `RAG` in "how does GraphRAG extend RAG?").
+- Or if every significant (non-stopword) token of the entity name appears in the
+  query, so "Knowledge Graph" matches "what is graph knowledge?".
+
+Stopwords (`the`, `of`, `and`, …) are ignored. This is deliberately imprecise,
+but it lets us exercise the whole retrieval → evidence pipeline now and swap in
+embeddings later without redesigning anything.
+
+**Important Code**
+
+`match_entities()` in `retrieval/entity_linker.py`.
+
+### Step 2 — Traversing the graph from matched entities
+
+Once we have seed entities, we expand:
+
+- **1-hop (ego)** — direct neighbours and the relationships between them (the
+  `CYPHER_ENTITY_NEIGHBORS` query).
+- **multi-hop** — up to `hops` degrees of separation via variable-length
+  traversal (`CYPHER_ENTITY_EXPANSION`). The hop count is an integer we control,
+  so it is interpolated safely (Cypher disallows a bare parameter for path
+  bounds).
+
+**Important Code**
+
+`_collect_edges()` and `_collect_expansion()` in `retrieval/graph_retriever.py`.
+
+### Step 3 — Collecting grounded evidence
+
+Retrieval isn't just the graph — it must tie back to the source. For each matched
+entity we look up the chunks that `MENTION` it, then resolve each chunk's source
+filename from its owning Document. This gives the model **grounded, traceable
+evidence** with page numbers (which the frontend later displays as citations).
+
+**Important Code**
+
+`_collect_evidence()` in `retrieval/graph_retriever.py`.
+
+### Running Phase 6 retrieval
+
+From `backend/` (venv active):
+
+```bash
+python -m scripts.query_graph "How does GraphRAG relate to RAG?"
+```
+
+Output (live, on the current graph):
+
+```
+Matched entities (2):
+  - GraphRAG
+  - RAG
+
+Entity-entity edges (2):
+  (GraphRAG) -[EXTENDS]-> (RAG)
+  (GraphRAG) -[USES]-> (Knowledge Graph)
+
+Evidence chunks (19):
+  Microsoft_GraphRag.pdf p.1  (116f038157e3123f-00000)  mentions ['GraphRAG', 'RAG']
+  ...
+```
+
+`--hops 2` expands to two degrees of separation (e.g. adding `Knowledge Graph`).
+
+### Honest limitations
+
+- **Keyword matching is crude**: it misses synonyms and paraphrase, and can over-match.
+  Embeddings (Phase 8) will replace it for better entity linking.
+- **Small graph right now**: only 20 chunks of the flagship paper are extracted, so
+  most questions outside that paper's scope will match nothing. Extracting more
+  chunks fixes this (slow on local Gemma 7B).
+- **LLM extraction noise** (e.g. the spurious `NeoChip`) propagates into
+  retrieval results.
+
+### Summary
+
+- Retrieval maps a question to entities, expands the subgraph, and returns
+  grounded evidence chunks.
+- A transparent keyword linker stands in for embeddings until Phase 8.
+- Multi-hop expansion enables relationship-following queries.
+- 73 unit tests pass across Phases 0-6.
+
+*(Next section added in Phase 7 — GraphRAG Generation.)*

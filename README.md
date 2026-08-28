@@ -16,7 +16,7 @@ than traditional RAG — and when it does not.**
 
 ## Status
 
-**Phase 5 — Build Knowledge Graph in Neo4j — complete.**
+**Phase 6 — Graph Retrieval — complete.**
 
 - Phase 0: separated frontend/backend scaffold + config.
 - Phase 1: manual Einstein knowledge graph in Neo4j (AuraDB).
@@ -24,7 +24,8 @@ than traditional RAG — and when it does not.**
 - Phase 3: word-based chunking with overlap → `data/processed/chunks/` (566 chunks).
 - Phase 4: entity + relationship extraction from chunks via local Gemma 7B → `data/processed/extractions/`.
 - Phase 5: write extracted entities/relationships into Neo4j (AuraDB) as a Document/Chunk/Entity graph.
-- Next: graph retrieval (Phase 6). No embeddings / RAG yet.
+- Phase 6: graph retrieval — match a question to entities, expand the subgraph, return grounded evidence chunks.
+- Next: GraphRAG generation (Phase 7). No embeddings / generation yet.
 
 ---
 
@@ -85,7 +86,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 - [x] **Chunk documents** — word-based chunks with overlap → `data/processed/chunks/`
 - [x] **Extract entities & relationships** — local Gemma 7B → `data/processed/extractions/`
 - [x] **Build knowledge graph in Neo4j** — Document/Chunk/Entity graph from extractions
-- [ ] Graph retrieval (traverse / multi-hop query)
+- [x] **Graph retrieval** — match question to entities, expand subgraph, return evidence
 - [ ] Embed chunks → FAISS vector index
 - [ ] Query modes: Traditional RAG, GraphRAG, Hybrid RAG
 - [ ] Grounded answers with sources / pages / evidence / graph context
