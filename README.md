@@ -16,11 +16,12 @@ than traditional RAG — and when it does not.**
 
 ## Status
 
-**Phase 0 (project setup) — in progress.**
+**Phase 1 — Understanding Knowledge Graphs — complete (working against AuraDB).**
 
-- Backend/Frontend scaffold only.
-- No RAG / GraphRAG / PDF processing / embeddings / Neo4j logic yet.
-- Placeholder UI pages; the backend exposes only `GET /health`.
+- Phase 0 scaffold: separated frontend/backend, config via `backend/.env`.
+- Phase 1: manual Einstein knowledge graph built and traversed in Neo4j (AuraDB),
+  with the Neo4j client, schema module, and live `/health` connectivity check.
+- No RAG / GraphRAG / PDF processing / embeddings / entity extraction yet.
 
 ---
 

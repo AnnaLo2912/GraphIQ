@@ -13,12 +13,13 @@ to the backend), but the backend itself currently serves routes **without** an
 
 ---
 
-## Current Endpoints (Phase 0)
+## Current Endpoints
 
 ### `GET /health`
 
-Returns liveness and basic configuration state. Used to confirm the backend
-booted and to report key settings to the frontend Dashboard.
+Returns liveness and basic configuration state. It also performs a lightweight
+live Neo4j connectivity check, so the Dashboard can surface whether the
+knowledge graph is reachable.
 
 **Response `200 OK`**
 
@@ -29,12 +30,15 @@ booted and to report key settings to the frontend Dashboard.
   "version": "0.1.0",
   "ollama_base_url": "http://localhost:11434",
   "ollama_model": "gemma:7b",
-  "neo4j_configured": false,
+  "neo4j_configured": true,
+  "neo4j_uri": "neo4j+s://<instance>.databases.neo4j.io",
+  "neo4j_connected": true,
   "embedding_model": "sentence-transformers/all-MiniLM-L6-v2"
 }
 ```
 
-**Errors:** none for this endpoint.
+**Errors:** none for this endpoint. If Neo4j is unreachable, `neo4j_connected`
+will be `false` (the API still returns `200`).
 
 ---
 

@@ -29,10 +29,13 @@ class Settings:
         self.ollama_base_url: str = _get("OLLAMA_BASE_URL", "http://localhost:11434")
         self.ollama_model: str = _get("OLLAMA_MODEL", "gemma:7b")
 
-        # Neo4j knowledge graph
+        # Neo4j knowledge graph (AuraDB cloud URI like neo4j+s://...)
         self.neo4j_uri: str = _get("NEO4J_URI", "bolt://localhost:7687")
         self.neo4j_username: str = _get("NEO4J_USERNAME", "neo4j")
         self.neo4j_password: str = _get("NEO4J_PASSWORD", "")
+        # Optional explicit database name (AuraDB exports NEO4J_DATABASE).
+        # If unset, the driver uses the default database of the instance.
+        self.neo4j_database: str | None = _get("NEO4J_DATABASE", "") or None
 
         # Embeddings
         self.embedding_model: str = _get(

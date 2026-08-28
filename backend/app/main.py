@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config.settings import settings
+from .graph.service import build_client
 
 logging.basicConfig(
     level=logging.INFO,
@@ -48,8 +49,19 @@ app.add_middleware(
 
 
 @app.get("/health")
-def health() -> dict[str, Any]:
-    """Liveness probe: confirms the API is up and reports key config state."""
+async def health() -> dict[str, Any]:
+    """Liveness probe: confirms the API is up and reports key config state.
+
+    Also performs a lightweight live Neo4j connectivity check so the Dashboard
+    can surface whether the knowledge graph is reachable.
+    """
+    neo4j_client = build_client()
+    neo4j_connected = False
+    if settings.neo4j_uri:
+        await neo4j_client.connect()
+        neo4j_connected = await neo4j_client.verify_connectivity()
+        await neo4j_client.close()
+
     return {
         "status": "ok",
         "app": "GraphIQ",
@@ -57,6 +69,8 @@ def health() -> dict[str, Any]:
         "ollama_base_url": settings.ollama_base_url,
         "ollama_model": settings.ollama_model,
         "neo4j_configured": bool(settings.neo4j_password),
+        "neo4j_uri": settings.neo4j_uri,
+        "neo4j_connected": neo4j_connected,
         "embedding_model": settings.embedding_model,
     }
 

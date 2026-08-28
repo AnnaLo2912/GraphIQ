@@ -1,8 +1,9 @@
 # GraphIQ — Architecture
 
 This document describes the system architecture of GraphIQ. It grows phase by
-phase; currently (Phase 0) it documents the separated **frontend** and
-**backend** foundation.
+phase. **Phase 1** populated the `graph/` module (Neo4j client, schema, builder,
+and a live connectivity check on `/health`). Embeddings/retrieval/evaluation
+modules are still stubs until their phases.
 
 ---
 
