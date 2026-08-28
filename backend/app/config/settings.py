@@ -54,6 +54,11 @@ class Settings:
         self.chunk_size_words: int = int(_get("CHUNK_SIZE_WORDS", "200"))
         self.chunk_overlap_words: int = int(_get("CHUNK_OVERLAP_WORDS", "50"))
 
+        # Extraction (Phase 4): limit on chunks to process per run.
+        # 0 means "all". Use a small number during development because calling
+        # the local LLM on every chunk is slow.
+        self.max_extract_chunks: int = int(_get("MAX_EXTRACT_CHUNKS", "0"))
+
 
 # A single shared instance so every module reads the same values.
 settings = Settings()

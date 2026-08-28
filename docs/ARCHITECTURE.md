@@ -9,6 +9,8 @@ phase.
   page-level provenance, writing to `data/processed/extracted_text/`.
 - **Phase 3** added `ingestion/chunker.py` (word-based, overlapping chunks),
   writing to `data/processed/chunks/`.
+- **Phase 4** added `llm/` (Ollama client, entity/relationship extraction from
+  chunks via local Gemma 7B), writing to `data/processed/extractions/`.
 
 Embeddings/retrieval/evaluation modules are still stubs until their phases.
 
@@ -92,9 +94,11 @@ Research PDFs (data/raw)
         ├──────────────────────────────┐
         ▼                              ▼
  embeddings/embedder            llm/extraction
-        │                        (entities + relationships)
-        ▼                              ▼
- FAISS index                    graph/graph_builder → Neo4j
+        │                  (entities + relationships)
+        ▼                     → data/processed/extractions
+ FAISS index                    │
+        │                        ▼
+        └──────────┬───────────────────► graph/graph_builder → Neo4j
         │                              │
         └──────────┬───────────────────┘
                    ▼
@@ -197,7 +201,7 @@ frontend/
 | `frontend/src/components/`| reusable UI components                               |
 | `frontend/src/services/` | API client                                           |
 | `data/raw/`            | input research PDFs (added manually, not committed)     |
-| `data/processed/`      | extracted text and chunks (generated outputs)           |
+| `data/processed/`      | extracted text, chunks, extractions (generated outputs) |
 | `docs/`                | learning + project documentation                        |
 | `scripts/`             | one-off / CLI scripts                                   |
 | `notebooks/experiments/`| exploration notebooks                                  |

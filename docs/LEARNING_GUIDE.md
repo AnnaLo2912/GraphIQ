@@ -1136,4 +1136,129 @@ copyrighted paper text).
 
 ---
 
-*(Next section added in Phase 4 — Entity & Relationship Extraction.)*
+## Phase 4 — Entity & Relationship Extraction
+
+Now that our papers are split into clean, overlapping chunks, we ask a local LLM
+to read each chunk and pull out the **entities** (concepts, methods, models,
+papers) and the **relationships** between them. These triples are the raw
+material that later gets written into the Neo4j knowledge graph (Phase 5).
+
+Phase 4 uses the local **Gemma 7B** model via **Ollama**. All inference happens
+on this machine, so research-paper content never leaves it.
+
+### Why entity extraction is required
+
+**Simple Definition**
+
+From each chunk we identify the important named things (entities) and the
+labelled connections between them (relationships), like `GraphRAG -[USES]->
+Knowledge Graph`.
+
+**Real-world Analogy**
+
+Like an underlining exercise: a reader highlights the key terms in a paragraph,
+then draws arrows between terms that relate to each other.
+
+**Technical Explanation**
+
+GraphRAG moves from a document-centric view (a paper is a blob of text) to an
+**entity-centric view** (a paper is a network of concepts and their links).
+Search then reasons over that network instead of raw words.
+
+**Small Example**
+
+From *"GraphRAG extends RAG by using a Knowledge Graph"* we extract:
+
+- entities: `GraphRAG`, `RAG`, `Knowledge Graph`
+- relationships: `GraphRAG -[EXTENDS]-> RAG`, `GraphRAG -[USES]-> Knowledge Graph`
+
+**How GraphIQ Implements It**
+
+`llm/ollama_client.py` wraps Ollama's `/api/generate`; `llm/extraction.py` builds
+a structured prompt, sends each chunk, and parses/validates the returned JSON;
+`llm/models.py` defines the Pydantic output models.
+
+**Important Code**
+
+`extract_from_text()` and `extract_chunk()` in `llm/extraction.py`, plus
+`OllamaClient` in `llm/ollama_client.py`.
+
+**Why We Need It**
+
+Entity extraction is what turns chunks into a queryable **graph**. Without it we
+only have text, not structure.
+
+**What Happens Without It**
+
+The knowledge graph (and graph-powered retrieval in later phases) would have
+nothing to store or query.
+
+### Structured prompting and JSON output
+
+Asking a small local model for reliable JSON requires three tricks:
+
+1. **`format="json"`** — Ollama constrains output to a JSON object, eliminating
+   most prose.
+2. **A strict schema in the prompt** — we give the model an exact example to
+   mirror (`EXAMPLE_JSON`).
+3. **Robust parsing** — `_parse_json_object()` still handles stray code fences or
+   surrounding prose if the model ignores `format`.
+
+**Important Code**
+
+`build_user_prompt()`, `_parse_json_object()`, `_validate()` in
+`llm/extraction.py`.
+
+### Normalization
+
+Raw model output is inconsistent, so we tidy it:
+
+- **Entities** — `normalize_entity()` collapses whitespace and trims quotes.
+- **Relations** — `normalize_relation()` uppercases and converts spaces to
+  underscores (`"is a part of"` → `"IS_A_PART_OF"`).
+
+This makes graph edges consistent and mergable later.
+
+### Handling dirty LLM output
+
+`extract_from_text()` validates the parsed JSON against the Pydantic models. If
+the model returns unusable output it is re-prompted once ("Output ONLY the
+JSON..."); if that still fails, we return empty lists so the pipeline continues.
+
+**Why We Need It**
+
+Small local models occasionally emit malformed JSON. Without repair we'd lose
+whole chunks to one bad token.
+
+### Running Phase 4 extraction
+
+From `backend/` (venv active):
+
+```bash
+python -m scripts.extract_entities --limit 2
+```
+
+`--limit` controls how many chunks to process (0 = all, or the
+`MAX_EXTRACT_CHUNKS` default). Start small — each call takes ~15-20s on Gemma 7B.
+
+Output (for your corpus):
+
+```
+Ollama OK (gemma:7b)
+Extracting from 2 chunks (out of 566 total)...
+  [2/2] ok=2 failed=0 elapsed=39s
+Done. 2 chunks extracted, 0 failed -> .../data/processed/extractions
+```
+
+Extraction JSON is written to `data/processed/extractions/` (one file per
+document) and is **gitignored** along with the rest of `data/processed/*`
+(copyrighted paper text).
+
+### Summary
+
+- Chunks → entities + relationships with a local Gemma 7B model.
+- Structured prompting + `format="json"` + robust parsing makes output usable.
+- Normalization gives consistent, mergable triples.
+- 42 tests across Phases 0-4 pass (`pytest -q`).
+
+*(Next section added in Phase 5 — Writing the Knowledge Graph.)*
