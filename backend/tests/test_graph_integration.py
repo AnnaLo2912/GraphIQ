@@ -53,5 +53,9 @@ async def test_live_seed_traverse_clear(client):
     assert ["Albert Einstein", "Theory of Relativity", "Modern Physics"] in names
 
     await clear_example_graph(client)
-    remaining = await dump_all(client)
-    assert remaining == []
+    # The example graph's labels should be gone. (Other data — e.g. the Phase 5
+    # extracted graph — may legitimately still be present, so scope the check.)
+    remaining_labels = {row["label"][0]: row["count"] for row in await count_labels(client)}
+    assert remaining_labels.get("Person", 0) == 0
+    assert remaining_labels.get("Theory", 0) == 0
+    assert remaining_labels.get("Field", 0) == 0

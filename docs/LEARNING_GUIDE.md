@@ -1261,4 +1261,122 @@ document) and is **gitignored** along with the rest of `data/processed/*`
 - Normalization gives consistent, mergable triples.
 - 42 tests across Phases 0-4 pass (`pytest -q`).
 
-*(Next section added in Phase 5 — Writing the Knowledge Graph.)*
+---
+
+## Phase 5 — Writing the Knowledge Graph into Neo4j
+
+Phase 4 gave us entities + relationships per chunk, sitting in JSON files. Phase 5
+moves that data into the **Neo4j knowledge graph**, turning a pile of extracted
+triples into a real, queryable graph. This is the heart of the *graph* in
+GraphRAG.
+
+### Why we build the graph
+
+**Simple Definition**
+
+We store each chunk's entities and relationships as labeled nodes and edges in
+Neo4j, alongside the document and chunk they came from.
+
+**Real-world Analogy**
+
+From the underlined notes of Phase 4, we now write index cards (entities) and
+draw arrows between them (relationships), then file the cards under the
+document that produced them.
+
+**Technical Explanation**
+
+Retrieval in later phases (Phase 6) will traverse this graph — starting at an
+entity and following relationships across documents. Storing extraction output
+in Neo4j (instead of only in JSON) is what makes that traversal possible.
+
+**Small Example**
+
+`GraphRAG -[EXTENDS]-> RAG` becomes a `(:Entity {name:'GraphRAG'})` node and a
+`(:Entity {name:'RAG'})` node joined by an `EXTENDS` edge.
+
+**How GraphIQ Implements It**
+
+`graph/graph_schema.py` defines the Document/Chunk/Entity schema and the Cypher;
+`graph/graph_builder.py` writes each extraction record; `scripts/build_knowledge_graph.py`
+runs the whole build over the extractions folder.
+
+**Why We Need It**
+
+Without a built graph, GraphRAG's graph traversal has nothing to traverse.
+
+### The Phase 5 graph schema
+
+```
+(:Document {document_id, filename})
+    -[:HAS_CHUNK]->
+(:Chunk {chunk_id, page_number, chunk_index})
+    -[:MENTIONS]->
+(:Entity {name})
+```
+
+Between entities, the relationship **type** is the extracted relation
+(`-[:EXTENDS]->`, `-[:USES]->`). Using real relationship types keeps the graph
+idiomatic so Phase 6 retrieval can pattern-match on the type.
+
+### Safety: dynamic relationship types
+
+Extracted relationship types are arbitrary LLM strings. Cypher does **not** allow
+a relationship type as a bare parameter, so the type must be formatted into the
+query string. To avoid Cypher injection, `safe_relation_type()` validates the
+string against a strict pattern (`^[A-Za-z][A-Za-z0-9_]*$`, max 64 chars) before
+it is ever interpolated; anything unsafe is **skipped**, never used raw.
+Entity names are always passed as parameters.
+
+**Important Code**
+
+`safe_relation_type()` and `relationship_cypher()` in `graph/graph_schema.py`.
+
+### Idempotent writes with MERGE
+
+All writes use `MERGE`, so re-running the build never duplicates nodes or edges.
+This makes the build safe to run repeatedly and to resume after a failure.
+
+### Running the Phase 5 build
+
+From `backend/` (venv active):
+
+```bash
+python -m scripts.build_knowledge_graph
+```
+
+`--clear` removes the previously built Document/Chunk/Entity graph first (it
+never touches the Phase 1 Einstein example graph). `--limit N` restricts the
+number of records.
+
+Output (for 20 chunks of the flagship paper):
+
+```
+Neo4j connected (neo4j+s://5769583e.databases.neo4j.io)
+Done: 20 chunks, 38 relationships written.
+Distinct entities in graph: 12
+Relationship types: ['EXTENDS', 'USES']
+  (GraphRAG) -[EXTENDS]-> (RAG)
+  (GraphRAG) -[USES]-> (Knowledge Graph)
+```
+
+Note that 38 relationships written map to only 4 distinct triples — `MERGE`
+deduplicates the same triple extracted from many overlapping chunks.
+
+### A caution about extraction noise
+
+The build is only as good as the extraction. In our run, a spurious entity
+`NeoChip` appeared in the graph — a likely confusion by the small local model
+when glossing a chunk. This is expected noise when using a 7B model; later phases
+may add deduplication/curation heuristics (e.g. merging near-duplicate entity
+names).
+
+### Summary
+
+- Extraction output is written to Neo4j as Document → Chunk → Entity nodes with
+  extracted relationship types between entities.
+- `MERGE` makes the build idempotent.
+- Dynamic relationship types are validated before injection (no Cypher
+  injection).
+- 62 unit tests + 2 live integration tests pass across Phases 0-5.
+
+*(Next section added in Phase 6 — Graph Retrieval.)*

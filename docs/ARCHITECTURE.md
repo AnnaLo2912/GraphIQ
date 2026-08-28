@@ -11,6 +11,8 @@ phase.
   writing to `data/processed/chunks/`.
 - **Phase 4** added `llm/` (Ollama client, entity/relationship extraction from
   chunks via local Gemma 7B), writing to `data/processed/extractions/`.
+- **Phase 5** extended `graph/` to build the extracted Document/Chunk/Entity
+  graph in Neo4j from those extractions.
 
 Embeddings/retrieval/evaluation modules are still stubs until their phases.
 
