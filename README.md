@@ -19,10 +19,10 @@ than traditional RAG — and when it does not.**
 **Phase 6 — Graph Retrieval — complete.**
 
 - Phase 0: separated frontend/backend scaffold + config.
-- Phase 1: manual Einstein knowledge graph in Neo4j (AuraDB).
+- Phase 1: knowledge-graph fundamentals in Neo4j (AuraDB) — schema, traversal, multi-hop queries.
 - Phase 2: PDF text extraction with page-level provenance (PyMuPDF).
 - Phase 3: word-based chunking with overlap → `data/processed/chunks/` (566 chunks).
-- Phase 4: entity + relationship extraction from chunks via local Gemma 7B → `data/processed/extractions/`.
+- Phase 4: entity + relationship extraction from chunks via local Gemma 3 4B → `data/processed/extractions/`.
 - Phase 5: write extracted entities/relationships into Neo4j (AuraDB) as a Document/Chunk/Entity graph.
 - Phase 6: graph retrieval — match a question to entities, expand the subgraph, return grounded evidence chunks.
 - Next: GraphRAG generation (Phase 7). No embeddings / generation yet.
@@ -64,7 +64,7 @@ where each approach performs best.
                                     │
                        ┌────────────┼────────────┐
                        │            │            │
-                     FAISS        Neo4j       Gemma 7B
+                      Chroma       Neo4j       Gemma 3 4B
                        │            │            │
                        └────────────┼────────────┘
                                     │
@@ -72,7 +72,7 @@ where each approach performs best.
 ```
 
 The frontend **only** talks to the backend through HTTP APIs. It never directly
-touches Neo4j, FAISS, Ollama, or the filesystem. The backend owns all of those
+touches Neo4j, Chroma, Ollama, or the filesystem. The backend owns all of those
 responsibilities.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
@@ -84,10 +84,10 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 - [x] **Upload research papers (PDF)** — files placed in `data/raw/`
 - [x] **Extract text with page-level provenance** — PyMuPDF → `data/processed/extracted_text/`
 - [x] **Chunk documents** — word-based chunks with overlap → `data/processed/chunks/`
-- [x] **Extract entities & relationships** — local Gemma 7B → `data/processed/extractions/`
+- [x] **Extract entities & relationships** — local Gemma 3 4B → `data/processed/extractions/`
 - [x] **Build knowledge graph in Neo4j** — Document/Chunk/Entity graph from extractions
 - [x] **Graph retrieval** — match question to entities, expand subgraph, return evidence
-- [ ] Embed chunks → FAISS vector index
+- [ ] Embed chunks → Chroma vector index
 - [ ] Query modes: Traditional RAG, GraphRAG, Hybrid RAG
 - [ ] Grounded answers with sources / pages / evidence / graph context
 - [ ] Interactive knowledge-graph visualization (React Flow)
@@ -100,11 +100,11 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 
 | Layer        | Technology                                              |
 |--------------|---------------------------------------------------------|
-| LLM          | Ollama + **Gemma 7B** (local inference)                 |
+| LLM          | Ollama + **Gemma 3 4B** (local inference)                 |
 | Backend      | Python 3.12, FastAPI, Pydantic, python-dotenv           |
 | PDF          | PyMuPDF                                                 |
 | Embeddings   | sentence-transformers                                   |
-| Vector DB    | FAISS                                                   |
+| Vector DB    | Chroma                                                  |
 | Knowledge DB | Neo4j (Cypher)                                          |
 | Frontend     | React + Vite + JavaScript, Tailwind CSS, shadcn/ui, React Flow, Motion, Lucide |
 
@@ -161,14 +161,14 @@ GraphIQ/
 
 - Python 3.12
 - Node.js (>= 18)
-- [Ollama](https://ollama.com) with `gemma:7b`
+- [Ollama](https://ollama.com) with `gemma3:4b`
 - [Neo4j](https://neo4j.com) running locally (Desktop or community)
 
 ### 1. Ollama / Gemma
 
 ```bash
-ollama pull gemma:7b
-ollama run gemma:7b   # quick sanity check
+ollama pull gemma3:4b
+ollama run gemma3:4b   # quick sanity check
 ```
 
 ### 2. Backend
@@ -243,14 +243,14 @@ Configuration lives in `backend/.env` (gitignored); secrets are never committed.
 | Phase | Goal |
 |-------|------|
 | 0 | Project setup (this phase) |
-| 1 | Understand knowledge graphs (manual Neo4j graph) |
+| 1 | Knowledge-graph fundamentals in Neo4j (schema + traversal) |
 | 2 | PDF ingestion (PyMuPDF) |
 | 3 | Chunking |
 | 4 | Entity + relationship extraction (Gemma/Ollama) |
 | 5 | Build knowledge graph in Neo4j |
 | 6 | Graph retrieval |
 | 7 | GraphRAG generation |
-| 8 | Embeddings + FAISS |
+| 8 | Embeddings + Chroma |
 | 9 | Traditional vector RAG |
 | 10 | Hybrid RAG |
 | 11 | FastAPI routes |

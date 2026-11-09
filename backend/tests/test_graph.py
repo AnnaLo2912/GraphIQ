@@ -1,11 +1,11 @@
-"""Tests for the Phase 1 knowledge-graph modules.
+"""Tests for the knowledge-graph modules.
 
 Unit tests here do NOT touch the live Neo4j instance (which would depend on the
 network / credentials). They verify:
 
 - the client constructs and exposes the right configuration
 - the client raises before connecting if used early
-- schema constants and Cypher snippets are well-formed and internally consistent
+- schema constants and Cypher snippets are well-formed
 
 A separate optional integration test (marked ``@pytest.mark.integration`` and
 skipped by default) exercises a live connection when NEO4J_* are set and reachable.
@@ -21,7 +21,6 @@ from app.graph.graph_builder import (
     dump_all,
     ego_graph,
     multi_hop,
-    seed_example_graph,
 )
 from app.graph.neo4j_client import Neo4jClient
 
@@ -47,27 +46,11 @@ async def test_run_query_requires_connection():
         await c.run_query("MATCH (n) RETURN n")
 
 
-def test_schema_example_is_consistent():
-    # Every relationship should reference nodes that exist in EXAMPLE_NODES.
-    names = {props["name"] for _, props in schema.EXAMPLE_NODES}
-    for source, rel, target in schema.EXAMPLE_RELATIONSHIPS:
-        assert source in names, f"source {source!r} missing from nodes"
-        assert target in names, f"target {target!r} missing from nodes"
-        assert rel in {schema.DEVELOPED, schema.INFLUENCED}
-
-
 def test_schema_cypher_is_nonempty():
-    assert schema.CYPHER_SEED_EXAMPLE.strip()
-    assert schema.CYPHER_CLEAR_EXAMPLE.strip()
     assert schema.CYPHER_EGO_GRAPH.strip()
     assert schema.CYPHER_MULTI_HOP.strip()
     assert schema.CYPHER_DUMP_ALL.strip()
-
-
-def test_schema_seed_is_idempotent_style():
-    # Seeding should use MERGE, not CREATE, to avoid duplicate nodes on rerun.
-    assert "MERGE" in schema.CYPHER_SEED_EXAMPLE
-    assert "CREATE" not in schema.CYPHER_SEED_EXAMPLE or "MERGE" in schema.CYPHER_SEED_EXAMPLE
+    assert schema.CYPHER_WRITE_EXTRACTION.strip()
 
 
 # --- Builder functions with a fake client (no live DB) ---
@@ -87,20 +70,14 @@ class FakeClient:
 
 
 @pytest.mark.asyncio
-async def test_seed_example_graph_uses_write():
-    client = FakeClient()
-    await seed_example_graph(client)
-    assert client.calls[0][0] == "write"
-    assert "MERGE" in client.calls[0][1]
-
-
-@pytest.mark.asyncio
 async def test_traversal_helpers_pass_params():
     client = FakeClient()
-    await ego_graph(client, "Albert Einstein")
-    await multi_hop(client, "Albert Einstein", 2)
+    await ego_graph(client, "knowledge graph")
+    await multi_hop(client, "knowledge graph", 2)
     await dump_all(client)
     await count_labels(client)
     # ego + multi_hop pass parameters; dump/count pass none.
-    ego_call = next(c for c in client.calls if "EGO" in c[1] or "name" in str(c[2]))
-    assert "Albert Einstein" in ego_call[2]["name"]
+    ego_call = next(c for c in client.calls if "name" in str(c[2]))
+    assert ego_call[2]["name"] == "knowledge graph"
+    multi_call = next(c for c in client.calls if c[2] and "*1..2" in c[1])
+    assert multi_call[2]["name"] == "knowledge graph"

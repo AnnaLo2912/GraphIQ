@@ -59,7 +59,7 @@ between them — that's the **API**.
 **Technical Explanation**
 
 - **Backend** runs on a server process, owns the database (Neo4j), the vector
-  search (FAISS), the LLM (Ollama/Gemma), and file/data processing. It exposes
+  search (Chroma), the LLM (Ollama/Gemma), and file/data processing. It exposes
   **HTTP endpoints**.
 - **Frontend** runs in the browser (a *client*). It renders the UI and calls the
   backend endpoints to get data. It never touches the database or LLM directly.
@@ -406,365 +406,34 @@ npm run dev
 
 ---
 
-## Phase 1 — Understanding Knowledge Graphs
+## Phase 1 — Knowledge Graphs in Neo4j
 
-In Phase 1 we deliberately **avoid AI and PDFs**. We build a tiny, hand-written
-knowledge graph in Neo4j and traverse it, so you understand *what a knowledge
-graph is* before you ever let an LLM build one.
+Phase 1 established the Neo4j connection and the generic traversal helpers used
+to explore the graph. The graph itself is built from the research papers
+(Phases 4–5) — there is no hand-written example data.
 
-The example graph:
+**What lives in the code:**
+
+- `app/graph/neo4j_client.py` — async driver wrapper (connect, query, write).
+- `app/graph/graph_schema.py` — the Document/Chunk/Entity schema plus generic
+  queries: `CYPHER_EGO_GRAPH` (1-hop around an entity), `CYPHER_MULTI_HOP`
+  (paths of length 1..N), `CYPHER_DUMP_ALL`, `CYPHER_COUNT_LABELS`.
+- `app/graph/graph_builder.py` — `ego_graph()`, `multi_hop()`, `dump_all()`,
+  `count_labels()` helpers for exploration and debugging.
+
+**Core model:**
 
 ```
-Albert Einstein -[DEVELOPED]-> Theory of Relativity -[INFLUENCED]-> Modern Physics
+(:Document {document_id, filename})
+    -[:HAS_CHUNK]->
+(:Chunk {chunk_id, page_number, chunk_index})
+    -[:MENTIONS]->
+(:Entity {name})
 ```
 
-### What is a Knowledge Graph?
-
-**Simple Definition**
-
-A knowledge graph (KG) is a way of storing information as **nodes** (things:
-people, concepts, papers) connected by **relationships** (how two things are
-related). It is essentially a web of connected facts.
-
-**Real-world Analogy**
-
-Like a mind-map or a family tree: people are boxes, and the lines between them
-say "father of", "married to", "worked with".
-
-**Technical Explanation**
-
-A KG is a set of **triples** `(subject, predicate, object)` — e.g.
-`(Albert Einstein, DEVELOPED, Theory of Relativity)`. Because these connect,
-you can *travel* (traverse) from one node to another and answer multi-step
-questions.
-
-**Small Example**
-
-We want to know: "What did Albert Einstein influence?" We follow:
-Einstein `DEVELOPED` Theory of Relativity `INFLUENCED` Modern Physics.
-
-**How GraphIQ Implements It**
-
-Neo4j stores our KG. `backend/app/graph/graph_schema.py` defines the example
-graph; `backend/app/graph/graph_builder.py` seeds and queries it; the
-`Neo4jClient` in `neo4j_client.py` talks to the database.
-
-**Important Code**
-
-`backend/app/graph/graph_schema.py` — labels, relationship types, Cypher.
-
-**Why We Need It**
-
-It lets us answer **relationship-heavy** and **multi-hop** questions that plain
-text search cannot — the core motivation for GraphRAG.
-
-**What Happens Without It**
-
-Retrieval can only match keywords/semantics of chunks, not follow relationships
-between concepts.
-
-**Common Mistakes**
-
-- Confusing KG "triples" with generic key-value storage.
-- Forgetting that relationships are first-class data, not just node labels.
-
-**Viva Questions**
-
-- Q: What makes something a *knowledge graph* vs a database table?
-  A: Explicit nodes + typed relationships that can be traversed at query time.
-
----
-
-### Nodes, Edges (Relationships), and Properties
-
-**Simple Definition**
-
-- **Node** = a thing (entity). In our graph: `Albert Einstein`.
-- **Relationship / Edge** = a typed link between two nodes: `DEVELOPED`.
-- **Property** = an attribute stored on a node or relationship: `name`.
-
-**Real-world Analogy**
-
-A contact: the contact card (node) has fields like Name/Email (properties); a
-"manager of" line connecting two people is the relationship.
-
-**Technical Explanation**
-
-In Neo4j, nodes carry **labels** (categories) and **properties** (key-value
-pairs). Relationships have a **type** and can carry their own properties.
-
-```cypher
-CREATE (e:Person {name: "Albert Einstein"})
-CREATE (t:Theory {name: "Theory of Relativity"})
-CREATE (e)-[:DEVELOPED]->(t)
-```
-
-**Small Example**
-
-`(e:Person {name:"Albert Einstein"})` — label `Person`, property `name`.
-
-**How GraphIQ Implements It**
-
-`schema.PERSON`, `schema.THEORY`, `schema.FIELD` define labels; relationships
-`DEVELOPED`/`INFLUENCED` are typed.
-
-**Why We Need It**
-
-Labels + properties let us describe *what* a thing is and *facts* about it;
-typed relationships let us answer *how things connect*.
-
-**What Happens Without It**
-
-We store raw text but can't reach through relationships.
-
-**Common Mistakes**
-
-- Using many one-off labels instead of a small, stable schema.
-- Putting facts that are really relationships into node properties.
-
-**Viva Questions**
-
-- Q: What is the difference between a label and a property in Neo4j?
-  A: A label is a category (type) of node; a property is a named attribute value.
-
----
-
-### Graph Traversal
-
-**Simple Definition**
-
-Traversal means starting at one node and **moving along relationships** to reach
-other nodes.
-
-**Real-world Analogy**
-
-Following trails on a map from one landmark to the next.
-
-**Technical Explanation**
-
-In Cypher, `MATCH (a)-[r]->(b)` matches a relationship `r` from node `a` to
-node `b`. Starting from a known node, you can walk outward.
-
-**Small Example**
-
-1-hop from Einstein:
-
-```cypher
-MATCH (a {name: "Albert Einstein"})-[r]->(b)
-RETURN a.name, type(r), b.name
-```
-→ `Albert Einstein DEVELOPED Theory of Relativity`
-
-**How GraphIQ Implements It**
-
-`graph_builder.ego_graph(client, name)` runs this 1-hop query.
-
-**Important Code**
-
-`schema.CYPHER_EGO_GRAPH`; `ego_graph()` in `graph_builder.py`.
-
-**Why We Need It**
-
-It's the mechanism to gather "what relates to this concept?"
-
-**What Happens Without It**
-
-We cannot expand a query beyond a single node.
-
-**Common Mistakes**
-
-- Forgetting direction: `-[r]->` vs `<-[r]-` matter.
-- Not handling nodes with no relationships.
-
-**Viva Questions**
-
-- Q: What is an ego graph?
-  A: The 1-hop neighbourhood of a node: the node plus everything directly
-  connected to it.
-
----
-
-### Multi-hop Reasoning
-
-**Simple Definition**
-
-Multi-hop reasoning answers questions that require **more than one relationship
-step** to connect the pieces.
-
-**Real-world Analogy**
-
-"Who is my manager's manager?" — two steps up the org chart.
-
-**Technical Explanation**
-
-Cypher variable-length paths let you match `N` hops:
-
-```cypher
-MATCH path = (a {name: "Albert Einstein"})-[*1..2]->(b)
-RETURN [n IN nodes(path) | n.name] AS node_names
-```
-
-**Small Example**
-
-From Einstein with 2 hops we get two paths:
-
-- `Einstein → Theory of Relativity` (1 hop)
-- `Einstein → Theory of Relativity → Modern Physics` (2 hops)
-
-This is exactly what the live demo printed.
-
-**How GraphIQ Implements It**
-
-`graph_builder.multi_hop(client, "Albert Einstein", 2)`.
-
-**Important Code**
-
-`schema.CYPHER_MULTI_HOP` (note: the hop count is inserted as an integer, not a
-Cypher parameter — Cypher does not allow a bare parameter for path-length
-bounds).
-
-**Why We Need It**
-
-Many real questions (e.g. "How does method X use technique Y to improve Z?")
-require crossing several relationships — a key GraphRAG advantage.
-
-**What Happens Without It**
-
-Questions needing multiple connections return nothing, because text chunks don't
-encode the path.
-
-**Common Mistakes**
-
-- Using a Cypher parameter `$hops` inside `[*1..$hops]` (invalid).
-- Forgetting to bound the path (`[*1..N]`), causing huge traversal.
-
-**Viva Questions**
-
-- Q: What is multi-hop reasoning?
-  A: Answering a question that connects information through multiple
-  relationship steps.
-
----
-
-### Neo4j
-
-**Simple Definition**
-
-Neo4j is a graph database — it stores data as nodes and relationships and is
-optimized for traversing them (unlike SQL which is optimized for tables).
-
-**Real-world Analogy**
-
-A social network's "friends of friends" is naturally a graph query.
-
-**Technical Explanation**
-
-Neo4j runs on a server, accepts **Cypher** queries, and persists the graph. It
-can run locally (Neo4j Desktop/server) or in the cloud (**AuraDB**). GraphIQ uses
-AuraDB (cloud), configured in `backend/.env`.
-
-**How GraphIQ Implements It**
-
-`Neo4jClient` opens a driver connection to `settings.neo4j_uri` (the AuraDB
-endpoint) and runs Cypher. `verify_connectivity()` confirms the DB is reachable;
-`/health` reports `neo4j_connected`.
-
-**Important Code**
-
-`backend/app/graph/neo4j_client.py`; `backend/app/graph/service.py`.
-
-**Why We Need It**
-
-It is our knowledge-graph storage and query engine.
-
-**What Happens Without It**
-
-No place to persist the graph; no traversal engine.
-
-**Common Mistakes**
-
-- Using a localhost URI but expecting the cloud DB (or vice versa).
-- Leaving credentials in code instead of `.env`.
-
-**Viva Questions**
-
-- Q: How is a graph database different from a relational database?
-  A: Relationships are first-class, native, and traversable; join cost is low.
-
----
-
-### Cypher
-
-**Simple Definition**
-
-Cypher is the query language for Neo4j — the "SQL of graphs."
-
-**Real-world Analogy**
-
-SQL asks questions of tables; Cypher asks questions of nodes and links.
-
-**Technical Explanation**
-
-Patterns describe what to match: `(a:Person {name:"Albert Einstein"})-[r]->(b)`.
-Keywords: `MATCH`, `WHERE`, `RETURN`, `CREATE`, `MERGE`, `type(r)`, `labels(n)`.
-
-**Small Example**
-
-```cypher
-MERGE (e:Person {name: 'Albert Einstein'})
-MERGE (t:Theory {name: 'Theory of Relativity'})
-MERGE (e)-[:DEVELOPED]->(t)
-```
-`MERGE` creates-if-missing (idempotent), unlike `CREATE` which always adds.
-
-**How GraphIQ Implements It**
-
-`schema.CYPHER_SEED_EXAMPLE` uses `MERGE`; `graph_builder` runs those queries via
-the client.
-
-**Why We Need It**
-
-It's how we define and query the graph.
-
-**What Happens Without It**
-
-No way to build or search the KG.
-
-**Common Mistakes**
-
-- Using `CREATE` when you want idempotent `MERGE`.
-- Writing `-[:*1..2]->` (colon before `*` is invalid); use `-[*1..2]->`.
-- Passing parameters where Cypher requires literals (path-length bounds).
-
-**Viva Questions**
-
-- Q: What does `MERGE` do vs `CREATE`?
-  A: `MERGE` matches-or-creates (avoiding duplicates); `CREATE` always inserts.
-- Q: Why can't a path-length bound be a parameter?
-  A: Neo4j treats `[*1..$hops]` as invalid syntax; the bound must be a literal.
-
----
-
-## Running the Phase 1 demo
-
-From `backend/` (venv active):
-
-```bash
-python -m scripts.demo_knowledge_graph
-```
-
-Expected output (against AuraDB):
-
-```
-Node counts: Person:1, Theory:1, Field:1
-Einstein -[DEVELOPED]-> Theory of Relativity
-Theory of Relativity -[INFLUENCED]-> Modern Physics
-Multi-hop length 2:
-  Einstein -> Theory of Relativity          [DEVELOPED]
-  Einstein -> Theory of Relativity -> Modern Physics  [DEVELOPED, INFLUENCED]
-```
-
-You can also view the graph in the Neo4j Browser at your Aura console.
+Entity-to-entity relationships created by extraction carry the extracted
+relation as their type (e.g. `-[:EXTENDS]->`); graph retrieval in Phase 6
+traverses exactly those edges.
 
 ---
 
@@ -989,7 +658,7 @@ specific paragraph without carrying the whole book around.
 **Technical Explanation**
 
 Two reasons we chunk:
-1. **LLM context windows are limited** — Gemma 7B only "sees" a fixed number of
+1. **LLM context windows are limited** — Gemma 3 4B only "sees" a fixed number of
    tokens. A whole paper is too big to fit.
 2. **Retrieval precision** — embedding/retrieving a small, focused passage is far
    more accurate than a giant blob that mixes many topics.
@@ -1143,7 +812,7 @@ to read each chunk and pull out the **entities** (concepts, methods, models,
 papers) and the **relationships** between them. These triples are the raw
 material that later gets written into the Neo4j knowledge graph (Phase 5).
 
-Phase 4 uses the local **Gemma 7B** model via **Ollama**. All inference happens
+Phase 4 uses the local **Gemma 3 4B** model via **Ollama**. All inference happens
 on this machine, so research-paper content never leaves it.
 
 ### Why entity extraction is required
@@ -1235,17 +904,25 @@ whole chunks to one bad token.
 From `backend/` (venv active):
 
 ```bash
-python -m scripts.extract_entities --limit 2
+python -m scripts.extract_entities --limit 2   # small test run
+python -m scripts.extract_entities             # resume: process all pending chunks
+python -m scripts.extract_entities --force     # discard and redo everything
+python -m scripts.extract_entities --doc <id>  # only one document
 ```
 
-`--limit` controls how many chunks to process (0 = all, or the
-`MAX_EXTRACT_CHUNKS` default). Start small — each call takes ~15-20s on Gemma 7B.
+Extraction **resumes by default**: chunks that already have a record in
+`data/processed/extractions/<doc>.extractions.json` are skipped, failed chunks
+are *not* saved (so the next run retries them), and output is flushed while the
+run progresses — interrupting with Ctrl+C loses at most the current chunk.
+`--limit` caps how many chunks are processed *this run* (0 = all pending, or
+the `MAX_EXTRACT_CHUNKS` default). Start small — each call takes ~15-20s on
+Gemma 3 4B.
 
-Output (for your corpus):
+Sample output:
 
 ```
-Ollama OK (gemma:7b)
-Extracting from 2 chunks (out of 566 total)...
+Ollama OK (gemma3:4b)
+Chunks: 566 total | 20 already extracted | 2 to do
   [2/2] ok=2 failed=0 elapsed=39s
 Done. 2 chunks extracted, 0 failed -> .../data/processed/extractions
 ```
@@ -1256,7 +933,7 @@ document) and is **gitignored** along with the rest of `data/processed/*`
 
 ### Summary
 
-- Chunks → entities + relationships with a local Gemma 7B model.
+- Chunks → entities + relationships with a local Gemma 3 4B model.
 - Structured prompting + `format="json"` + robust parsing makes output usable.
 - Normalization gives consistent, mergable triples.
 - 42 tests across Phases 0-4 pass (`pytest -q`).
@@ -1344,9 +1021,8 @@ From `backend/` (venv active):
 python -m scripts.build_knowledge_graph
 ```
 
-`--clear` removes the previously built Document/Chunk/Entity graph first (it
-never touches the Phase 1 Einstein example graph). `--limit N` restricts the
-number of records.
+`--clear` removes the previously built Document/Chunk/Entity graph first.
+`--limit N` restricts the number of records.
 
 Output (for 20 chunks of the flagship paper):
 
@@ -1505,7 +1181,7 @@ Evidence chunks (19):
   Embeddings (Phase 8) will replace it for better entity linking.
 - **Small graph right now**: only 20 chunks of the flagship paper are extracted, so
   most questions outside that paper's scope will match nothing. Extracting more
-  chunks fixes this (slow on local Gemma 7B).
+  chunks fixes this (slow on local Gemma 3 4B).
 - **LLM extraction noise** (e.g. the spurious `NeoChip`) propagates into
   retrieval results.
 
@@ -1515,6 +1191,6 @@ Evidence chunks (19):
   grounded evidence chunks.
 - A transparent keyword linker stands in for embeddings until Phase 8.
 - Multi-hop expansion enables relationship-following queries.
-- 73 unit tests pass across Phases 0-6.
+- The unit test suite passes across Phases 0-6.
 
 *(Next section added in Phase 7 — GraphRAG Generation.)*

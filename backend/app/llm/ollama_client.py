@@ -1,7 +1,7 @@
 """Client for the local Ollama LLM server.
 
 Wraps Ollama's HTTP API (``/api/generate``) behind a small, testable interface.
-We use the local model (Gemma 7B) so all inference happens on this machine and
+We use the local model (Gemma 3 4B) so all inference happens on this machine and
 research-paper content is never sent to an external cloud LLM.
 """
 
@@ -85,7 +85,7 @@ class OllamaClient:
             if resp.status_code != 200:
                 return False
             names = {m.get("name") for m in resp.json().get("models", [])}
-            # accept "gemma:7b" or namespace-prefixed variants
+            # accept "gemma3:4b" or namespace-prefixed variants
             return any(self.model == n or self.model in n for n in names)
         except httpx.HTTPError:
             return False

@@ -29,7 +29,7 @@ knowledge graph is reachable.
   "app": "GraphIQ",
   "version": "0.1.0",
   "ollama_base_url": "http://localhost:11434",
-  "ollama_model": "gemma:7b",
+  "ollama_model": "gemma3:4b",
   "neo4j_configured": true,
   "neo4j_uri": "neo4j+s://<instance>.databases.neo4j.io",
   "neo4j_connected": true,

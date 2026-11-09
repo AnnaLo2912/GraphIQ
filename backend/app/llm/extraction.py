@@ -1,4 +1,4 @@
-"""Entity and relationship extraction using the local LLM (Gemma 7B / Ollama).
+"""Entity and relationship extraction using the local LLM (Gemma 3 4B / Ollama).
 
 For each chunk we ask the model to identify the entities (concepts, methods,
 papers, people) and the relationships between them, returned as JSON. This is

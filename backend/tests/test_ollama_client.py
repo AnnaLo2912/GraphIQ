@@ -29,7 +29,7 @@ def client(monkeypatch):
             return real_async_client(transport=transport, **kwargs)
 
         monkeypatch.setattr(mod.httpx, "AsyncClient", factory)
-        return OllamaClient(base_url="http://fake:11434", model="gemma:7b")
+        return OllamaClient(base_url="http://fake:11434", model="gemma3:4b")
 
     return make
 
@@ -45,7 +45,7 @@ async def test_generate_returns_response_string(client):
     c = client(handler)
     out = await c.generate("my prompt", format="json")
     assert out == '{"entities": ["A"]}'
-    assert captured["body"]["model"] == "gemma:7b"
+    assert captured["body"]["model"] == "gemma3:4b"
     assert captured["body"]["format"] == "json"
     assert captured["body"]["prompt"] == "my prompt"
 

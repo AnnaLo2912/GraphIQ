@@ -10,7 +10,7 @@ phase.
 - **Phase 3** added `ingestion/chunker.py` (word-based, overlapping chunks),
   writing to `data/processed/chunks/`.
 - **Phase 4** added `llm/` (Ollama client, entity/relationship extraction from
-  chunks via local Gemma 7B), writing to `data/processed/extractions/`.
+  chunks via local Gemma 3 4B), writing to `data/processed/extractions/`.
 - **Phase 5** extended `graph/` to build the extracted Document/Chunk/Entity
   graph in Neo4j from those extractions.
 - **Phase 6** added `retrieval/` with graph retrieval: keyword entity linking,
@@ -35,7 +35,7 @@ Embeddings and evaluation modules are still stubs until their phases.
                                     │
                        ┌────────────┼────────────┐
                        │            │            │
-                     FAISS        Neo4j       Gemma 7B
+                      Chroma       Neo4j       Gemma 3 4B
                        │            │            │
                        └────────────┼────────────┘
                                     │
@@ -45,7 +45,7 @@ Embeddings and evaluation modules are still stubs until their phases.
 
 **Core principle:** the frontend and backend are completely separate
 applications. The frontend communicates with the backend **only** through HTTP
-APIs. The backend owns all direct access to Neo4j, FAISS, Ollama, and the
+APIs. The backend owns all direct access to Neo4j, Chroma, Ollama, and the
 filesystem.
 
 ---
@@ -100,7 +100,7 @@ Research PDFs (data/raw)
  embeddings/embedder            llm/extraction
         │                  (entities + relationships)
         ▼                     → data/processed/extractions
- FAISS index                    │
+ Chroma index                    │
         │                        ▼
         └──────────┬───────────────────► graph/graph_builder → Neo4j
         │                              │
@@ -108,7 +108,7 @@ Research PDFs (data/raw)
                    ▼
               /query  (mode: vector | graph | hybrid)
                    ▼
-              llm/generation  (Gemma 7B)
+              llm/generation  (Gemma 3 4B)
                    ▼
             grounded answer + sources + evidence
 ```
@@ -165,9 +165,9 @@ frontend/
 | HTTP/API           | FastAPI + Pydantic routes              | fetch via services/api.js    |
 | PDF processing     | PyMuPDF (`ingestion/`)                 | file upload to `/documents`  |
 | Embeddings         | sentence-transformers (`embeddings/`)  | —                            |
-| Vector search      | FAISS (`retrieval/`)                   | —                            |
+| Vector search      | Chroma (`retrieval/`)                   | —                            |
 | Knowledge graph    | Neo4j + Cypher (`graph/`)              | React Flow visualization     |
-| LLM                | Ollama + Gemma 7B (`llm/`)             | —                            |
+| LLM                | Ollama + Gemma 3 4B (`llm/`)             | —                            |
 | Benchmarking       | `evaluation/`                          | Evaluation page (charts)     |
 | Configuration      | `config/` (reads `.env`)               | `import.meta.env` (Vite)     |
 
@@ -178,8 +178,8 @@ frontend/
 1. User asks a question on the **Research Assistant** page.
 2. `services/api.js` POSTs to `/api/query` with `{ question, mode }`.
 3. FastAPI route calls the appropriate retriever (`retrieval/`).
-4. The retriever gathers vector context (FAISS) and/or graph context (Neo4j).
-5. `llm/generation` sends question + evidence to **Gemma 7B** (via Ollama).
+4. The retriever gathers vector context (Chroma) and/or graph context (Neo4j).
+5. `llm/generation` sends question + evidence to **Gemma 3 4B** (via Ollama).
 6. The backend returns a structured response: answer, sources, pages, evidence
    chunks, graph context, and retrieval statistics.
 7. The frontend renders the answer and the "how was this answer generated?"
@@ -197,7 +197,7 @@ frontend/
 | `backend/app/ingestion/`| PDF → text → chunks                                   |
 | `backend/app/graph/`   | Neo4j connectivity, schema, builder, graph retrieval    |
 | `backend/app/llm/`     | Ollama client, extraction, generation                   |
-| `backend/app/embeddings/`| embedding wrapper + FAISS index                      |
+| `backend/app/embeddings/`| embedding wrapper + Chroma index                     |
 | `backend/app/retrieval/`| entity linking + graph traversal (vector/hybrid pending)  |
 | `backend/app/evaluation/`| benchmarking module                                  |
 | `backend/app/config/`  | central settings (`.env`)                               |

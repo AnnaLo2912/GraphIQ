@@ -1,7 +1,8 @@
-"""Build the Phase 1 example knowledge graph and run teaching queries.
+"""Graph traversal helpers and the extracted-graph writer.
 
-These functions operate against a live Neo4j client so you can see the graph and
-its traversal behaviour on the real database.
+Traversal functions (ego graph, multi-hop, dump, counts) run against a live
+Neo4j client for exploration/debugging. The ``write_*`` functions build the
+Document/Chunk/Entity graph from Phase 4 extraction output.
 """
 
 from __future__ import annotations
@@ -14,16 +15,6 @@ from .neo4j_client import Neo4jClient
 from . import graph_schema as schema
 
 logger = logging.getLogger("graphiq.graph")
-
-
-async def seed_example_graph(client: Neo4jClient) -> None:
-    """Insert (idempotently) the Einstein example graph."""
-    await client.run_write(schema.CYPHER_SEED_EXAMPLE)
-
-
-async def clear_example_graph(client: Neo4jClient) -> None:
-    """Remove the Einstein example graph (nodes + their relationships)."""
-    await client.run_write(schema.CYPHER_CLEAR_EXAMPLE)
 
 
 async def dump_all(client: Neo4jClient) -> list[dict[str, Any]]:

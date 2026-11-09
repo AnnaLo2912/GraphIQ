@@ -25,9 +25,9 @@ def test_settings_expose_expected_attributes():
 
 
 def test_ollama_model_defaults_to_gemma_when_unset(monkeypatch):
-    monkeypatch.setenv("OLLAMA_MODEL", "gemma:7b")
+    monkeypatch.setenv("OLLAMA_MODEL", "gemma3:4b")
     s = Settings()
-    assert s.ollama_model == "gemma:7b"
+    assert s.ollama_model == "gemma3:4b"
 
 
 def test_neodj_database_allows_none():

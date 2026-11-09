@@ -10,11 +10,13 @@ phases (embeddings, Neo4j, retrieval defaults, etc.).
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Load variables from .env in the project root into os.environ.
-load_dotenv()
+# Load variables from ``backend/.env`` (never committed) using an explicit path
+# so it is found regardless of the directory the process was started from.
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 def _get(name: str, default: str) -> str:
@@ -27,7 +29,7 @@ class Settings:
     def __init__(self) -> None:
         # Ollama / local LLM
         self.ollama_base_url: str = _get("OLLAMA_BASE_URL", "http://localhost:11434")
-        self.ollama_model: str = _get("OLLAMA_MODEL", "gemma:7b")
+        self.ollama_model: str = _get("OLLAMA_MODEL", "gemma3:4b")
 
         # Neo4j knowledge graph (AuraDB cloud URI like neo4j+s://...)
         self.neo4j_uri: str = _get("NEO4J_URI", "bolt://localhost:7687")
