@@ -1,27 +1,25 @@
 """GraphIQ backend entry point.
 
-Bootstrap the FastAPI application. In Phase 0 this only exposes
-``/health`` so we can verify the scaffold boots correctly. Real API routes
-(``/documents``, ``/query``, ``/graph``, ``/stats``) are added in
-Phase 11 (FastAPI) / per-feature phases.
+Bootstraps the FastAPI application. Phase 0 exposes the health check at both
+``/health`` and ``/api/health`` (the frontend talks to the ``/api`` prefix).
+Real API routes (``/api/documents``, ``/api/query``, ``/api/graph``,
+``/api/stats``) are added in Phase 11 / per-feature phases via
+``app.api.routes.api_router``.
 
-Run from the project root:
+Run from inside ``backend/`` with the virtualenv active:
 
     uvicorn app.main:app --reload
-
-(run from inside ``backend/``, with the virtualenv active)
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.routes import API_VERSION, api_router, health_payload
 from .config.settings import settings
-from .graph.service import build_client
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,7 +33,7 @@ app = FastAPI(
         "Graph-Based Retrieval and Intelligence for Research. "
         "Traditional RAG, GraphRAG, and Hybrid retrieval over research papers."
     ),
-    version="0.1.0",
+    version=API_VERSION,
 )
 
 # Allow the Vite dev server (and configured origins) to call this API.
@@ -47,32 +45,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Canonical API prefix: the frontend only ever calls /api/*.
+app.include_router(api_router, prefix="/api")
+
 
 @app.get("/health")
-async def health() -> dict[str, Any]:
-    """Liveness probe: confirms the API is up and reports key config state.
-
-    Also performs a lightweight live Neo4j connectivity check so the Dashboard
-    can surface whether the knowledge graph is reachable.
-    """
-    neo4j_client = build_client()
-    neo4j_connected = False
-    if settings.neo4j_uri:
-        await neo4j_client.connect()
-        neo4j_connected = await neo4j_client.verify_connectivity()
-        await neo4j_client.close()
-
-    return {
-        "status": "ok",
-        "app": "GraphIQ",
-        "version": app.version,
-        "ollama_base_url": settings.ollama_base_url,
-        "ollama_model": settings.ollama_model,
-        "neo4j_configured": bool(settings.neo4j_password),
-        "neo4j_uri": settings.neo4j_uri,
-        "neo4j_connected": neo4j_connected,
-        "embedding_model": settings.embedding_model,
-    }
+async def health() -> dict:
+    """Backwards-compatible alias for /api/health (root path kept from Phase 0)."""
+    return await health_payload()
 
 
 @app.get("/")
