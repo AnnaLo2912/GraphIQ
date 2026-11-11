@@ -68,6 +68,10 @@ class ChunkStore:
     def size(self) -> int:
         return len(self._by_id)
 
+    def ids(self) -> list[str]:
+        """All known chunk ids in stable (sorted) order."""
+        return sorted(self._by_id)
+
     def __contains__(self, chunk_id: str) -> bool:
         return chunk_id in self._by_id
 
