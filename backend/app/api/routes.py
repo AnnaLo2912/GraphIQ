@@ -27,6 +27,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from ..config.settings import settings
 from ..embeddings.vector_store import VectorIndex
+from ..evaluation import load_results
 from ..generation import generate_answer
 from ..graph.export import export_graph, focused_graph, graph_stats
 from ..graph.service import build_client
@@ -287,3 +288,14 @@ async def api_graph(q: str | None = None, limit: int = 1500) -> dict[str, Any]:
         return await export_graph(client, node_limit=max(50, min(limit, 5000)))
     finally:
         await client.close()
+
+
+@api_router.get("/evaluation/results")
+async def api_evaluation_results() -> dict[str, Any]:
+    """Stored benchmark results (Phase 13) for the Evaluation page.
+
+    Produced by ``python -m scripts.run_evaluation``; when no run exists yet
+    the payload is empty (``available: false``) so the UI can show its
+    "run the benchmark" hint instead of fake numbers.
+    """
+    return load_results()
