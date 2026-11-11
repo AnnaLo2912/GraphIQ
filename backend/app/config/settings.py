@@ -51,6 +51,10 @@ class Settings:
 
         # Retrieval defaults (used from later phases)
         self.default_top_k: int = int(_get("DEFAULT_TOP_K", "5"))
+        # Cap on entity-entity edges handed to generation / the API. Hub
+        # entities (e.g. "RAG") can have 700+ edges, which would otherwise
+        # blow up the prompt and the UI payload.
+        self.max_graph_edges: int = int(_get("MAX_GRAPH_EDGES", "100"))
 
         # Chunking (Phase 3): chunk size in words and overlap between neighbours
         self.chunk_size_words: int = int(_get("CHUNK_SIZE_WORDS", "200"))

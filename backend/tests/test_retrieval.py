@@ -14,7 +14,7 @@ from app.retrieval.graph_retriever import (
     _collect_expansion,
     retrieve_graph,
 )
-from app.retrieval.models import GraphRetrievalResult
+from app.retrieval.models import ChunkEvidence, GraphRetrievalResult, GraphTriple
 
 
 class FakeClient:
@@ -150,3 +150,31 @@ def test_result_is_empty():
     assert GraphRetrievalResult(query="x").is_empty is True
     r = GraphRetrievalResult(query="x", matched_entities=["A"])
     assert r.is_empty is False
+
+
+# --- GraphRetrievalResult.limit --------------------------------------------
+
+
+def test_limit_caps_evidence_and_edges():
+    r = GraphRetrievalResult(
+        query="q",
+        matched_entities=["RAG"],
+        edges=[GraphTriple("RAG", "RELATES_TO", f"t{i}") for i in range(500)],
+        evidence=[ChunkEvidence(chunk_id=f"c{i}", page_number=1)
+                  for i in range(50)],
+    )
+    capped = r.limit(top_k=5, max_edges=10)
+    assert len(capped.evidence) == 5
+    assert len(capped.edges) == 10
+    assert capped.matched_entities == ["RAG"]  # untouched
+    # original unchanged
+    assert len(r.evidence) == 50 and len(r.edges) == 500
+
+
+def test_limit_with_none_means_no_cap():
+    r = GraphRetrievalResult(
+        query="q",
+        edges=[GraphTriple("a", "R", "b")],
+        evidence=[ChunkEvidence(chunk_id="c", page_number=1)],
+    )
+    assert r.limit() == r or r.limit().evidence == r.evidence

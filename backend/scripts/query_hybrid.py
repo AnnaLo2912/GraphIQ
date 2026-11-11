@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.config.settings import settings  # noqa: E402
 from app.generation import generate_answer  # noqa: E402
 from app.graph.service import build_client  # noqa: E402
 from app.retrieval.hybrid_retriever import retrieve_hybrid  # noqa: E402
@@ -49,7 +50,11 @@ async def main(question: str, hops: int, top_k: int) -> None:
         print("\nNothing retrieved — build the graph/index first.")
         return
 
-    gen = await generate_answer(result.as_graph_result())
+    # Hub entities contribute hundreds of edges; cap them for the prompt.
+    graph_for_gen = result.as_graph_result().limit(
+        top_k=top_k, max_edges=settings.max_graph_edges
+    )
+    gen = await generate_answer(graph_for_gen)
     print("\n" + "=" * 72)
     print("ANSWER")
     print("=" * 72)
