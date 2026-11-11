@@ -16,7 +16,7 @@ than traditional RAG — and when it does not.**
 
 ## Status
 
-**Phase 6 — Graph Retrieval — complete.**
+**All phases (0–13) — complete.**
 
 - Phase 0: separated frontend/backend scaffold + config.
 - Phase 1: knowledge-graph fundamentals in Neo4j (AuraDB) — schema, traversal, multi-hop queries.
@@ -25,7 +25,24 @@ than traditional RAG — and when it does not.**
 - Phase 4: entity + relationship extraction from chunks via local Gemma 3 4B → `data/processed/extractions/`.
 - Phase 5: write extracted entities/relationships into Neo4j (AuraDB) as a Document/Chunk/Entity graph.
 - Phase 6: graph retrieval — match a question to entities, expand the subgraph, return grounded evidence chunks.
-- Next: GraphRAG generation (Phase 7). No embeddings / generation yet.
+- Phase 7: grounded GraphRAG generation with `[Chunk …]` citations (Ollama gemma3:4b).
+- Phase 8: sentence-transformers embeddings → Chroma index over all 566 chunks.
+- Phase 9: traditional vector RAG retrieval over the Chroma index.
+- Phase 10: hybrid retrieval merging graph evidence with vector hits.
+- Phase 11: FastAPI routes — health, stats, documents (upload/ingest), query (3 modes), graph export.
+- Phase 12: complete React frontend — Dashboard, Documents, Query, Knowledge Graph, Evaluation.
+- Phase 13: evaluation benchmark — gold question set, Hit@k / recall / faithfulness / latency per mode, results API.
+
+Run the benchmark locally:
+
+```bash
+cd backend
+python -m scripts.run_evaluation        # full run (writes data/processed/evaluation/results.json)
+pytest tests -m evaluation              # same benchmark as a test
+```
+
+Results render on the Evaluation page via `GET /api/evaluation/results`.
+No numbers are fabricated — only real measurements are reported.
 
 ---
 
@@ -87,12 +104,12 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 - [x] **Extract entities & relationships** — local Gemma 3 4B → `data/processed/extractions/`
 - [x] **Build knowledge graph in Neo4j** — Document/Chunk/Entity graph from extractions
 - [x] **Graph retrieval** — match question to entities, expand subgraph, return evidence
-- [ ] Embed chunks → Chroma vector index
-- [ ] Query modes: Traditional RAG, GraphRAG, Hybrid RAG
-- [ ] Grounded answers with sources / pages / evidence / graph context
-- [ ] Interactive knowledge-graph visualization (React Flow)
-- [ ] A "how was this answer generated?" explanation panel
-- [ ] Benchmarking module comparing the retrieval approaches
+- [x] **Embed chunks → Chroma vector index** — sentence-transformers + Chroma (566 chunks)
+- [x] **Query modes: Traditional RAG, GraphRAG, Hybrid RAG** — `POST /api/query`
+- [x] **Grounded answers with sources / pages / evidence / graph context** — cited `[Chunk …]` answers
+- [x] **Interactive knowledge-graph visualization (React Flow)** — focused + full-graph export
+- [x] **A "how was this answer generated?" explanation panel** — query stats + transparency panel
+- [x] **Benchmarking module comparing the retrieval approaches** — gold set, Hit@k/recall/faithfulness/latency
 
 ---
 
@@ -197,10 +214,17 @@ npm run dev
 Open <http://localhost:5173>. The Vite dev server proxies `/api` to the backend
 on port 8000.
 
-### 4. Document ingestion (later phases)
+### 4. Document ingestion
 
-Place PDFs into `data/raw/`, then run the ingestion pipeline (implemented in a
-later phase).
+Place PDFs into `data/raw/`, then either press **Ingest** on the Documents
+page or run the pipeline from the CLI:
+
+```bash
+cd backend
+python -m scripts.ingest_documents       # extract + chunk
+python -m scripts.build_vector_index     # embed into Chroma
+python -m scripts.build_knowledge_graph  # write entities/relationships to Neo4j
+```
 
 > Research papers are **added manually**. GraphIQ does not download papers,
 > fabricate research content, or commit copyrighted PDFs to git.
@@ -209,7 +233,27 @@ later phase).
 
 ## Usage
 
-(See README updates in later phases as features land.)
+With Ollama running, Neo4j reachable (`backend/.env`), and the vector index
+built (`python -m scripts.build_vector_index`):
+
+```bash
+# terminal 1 — backend (Windows: bind 127.0.0.1 if port 8000 is busy)
+cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# terminal 2 — frontend
+cd frontend && npm run dev
+```
+
+Open <http://localhost:5173>:
+
+- **Documents** — see the corpus, upload a PDF, run the ingestion pipeline.
+- **Query** — ask a question in vector / graph / hybrid mode; the answer comes
+  back grounded with citations, evidence, and the retrieved subgraph.
+- **Knowledge Graph** — explore the full graph or focus it on a question.
+- **Evaluation** — benchmark results table + charts.
+
+One-off CLI equivalents live in `backend/scripts/` (`ask.py`, `query_vector.py`,
+`query_hybrid.py`, `run_evaluation.py`, …).
 
 ---
 
@@ -218,7 +262,20 @@ later phase).
 The evaluation module compares **Traditional RAG vs GraphRAG vs Hybrid RAG**
 over the same documents, questions, LLM, and procedure. Results are shown as
 tables and charts on the Evaluation page. No results are fabricated — only real
-measurements are reported. (Implemented in later phases.)
+measurements are reported.
+
+```bash
+cd backend
+python -m scripts.run_evaluation                # full benchmark (Neo4j+Chroma+Ollama)
+python -m scripts.run_evaluation --skip-generation   # retrieval metrics only (fast)
+pytest tests -m evaluation                      # live benchmark as a test
+```
+
+Metrics (see `backend/app/evaluation/metrics.py`): **Hit@k**, **Recall**,
+**Faithfulness**, and **avg latency** per mode over the 6-question gold set in
+`backend/app/evaluation/questions.py`. Results are written to
+`data/processed/evaluation/results.json` and served by
+`GET /api/evaluation/results`.
 
 ---
 
@@ -240,22 +297,22 @@ Configuration lives in `backend/.env` (gitignored); secrets are never committed.
 
 ## Development Phases
 
-| Phase | Goal |
-|-------|------|
-| 0 | Project setup (this phase) |
-| 1 | Knowledge-graph fundamentals in Neo4j (schema + traversal) |
-| 2 | PDF ingestion (PyMuPDF) |
-| 3 | Chunking |
-| 4 | Entity + relationship extraction (Gemma/Ollama) |
-| 5 | Build knowledge graph in Neo4j |
-| 6 | Graph retrieval |
-| 7 | GraphRAG generation |
-| 8 | Embeddings + Chroma |
-| 9 | Traditional vector RAG |
-| 10 | Hybrid RAG |
-| 11 | FastAPI routes |
-| 12 | Complete React frontend |
-| 13 | Evaluation / benchmarking |
+| Phase | Goal | Status |
+|-------|------|--------|
+| 0 | Project setup (this phase) | done |
+| 1 | Knowledge-graph fundamentals in Neo4j (schema + traversal) | done |
+| 2 | PDF ingestion (PyMuPDF) | done |
+| 3 | Chunking | done |
+| 4 | Entity + relationship extraction (Gemma/Ollama) | done |
+| 5 | Build knowledge graph in Neo4j | done |
+| 6 | Graph retrieval | done |
+| 7 | GraphRAG generation | done |
+| 8 | Embeddings + Chroma | done |
+| 9 | Traditional vector RAG | done |
+| 10 | Hybrid RAG | done |
+| 11 | FastAPI routes | done |
+| 12 | Complete React frontend | done |
+| 13 | Evaluation / benchmarking | done |
 
 ---
 
