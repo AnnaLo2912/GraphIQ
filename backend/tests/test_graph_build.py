@@ -128,14 +128,31 @@ async def test_write_extraction_record_skips_unsafe_relationship_type():
     client = FakeClient()
     record = _record(
         relationships=[
-            {"source": "A", "relation": "EXTENDS; DROP", "target": "B"},
-            {"source": "A", "relation": "valid", "target": "B"},
+            {"source": "GraphRAG", "relation": "EXTENDS; DROP", "target": "RAG"},
+            {"source": "GraphRAG", "relation": "valid", "target": "RAG"},
         ]
     )
     n = await write_extraction_record(client, record)
     # Only the valid relationship is written (1), the unsafe one is skipped.
     assert n == 1
     assert len(client.writes) == 2  # main write + 1 typed relationship
+
+
+@pytest.mark.asyncio
+async def test_write_extraction_record_skips_noise_entities():
+    client = FakeClient()
+    record = _record(
+        entities=["A", "GraphRAG", "E*", "RAG"],
+        relationships=[
+            {"source": "A", "relation": "X", "target": "GraphRAG"},
+            {"source": "GraphRAG", "relation": "EXTENDS", "target": "RAG"},
+        ],
+    )
+    n = await write_extraction_record(client, record)
+    # Noise entity "A" and its relationship are dropped.
+    _, params = client.writes[0]
+    assert params["entities"] == ["GraphRAG", "RAG"]
+    assert n == 1
 
 
 @pytest.mark.asyncio

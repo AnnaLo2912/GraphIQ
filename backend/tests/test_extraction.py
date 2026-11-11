@@ -10,6 +10,7 @@ from app.llm.extraction import (
     _validate,
     build_user_prompt,
     extract_from_text,
+    is_valid_entity,
     normalize_entity,
     normalize_relation,
 )
@@ -42,6 +43,27 @@ def test_normalize_relation_uppercases_and_uses_underscores():
     assert normalize_relation("is a part of") == "IS_A_PART_OF"
     assert normalize_relation(" uses ") == "USES"
     assert normalize_relation("Cites/refers") == "CITES/REFERS"
+
+
+# --- noise-entity filter ---------------------------------------------------
+
+
+def test_is_valid_entity_rejects_single_letters_and_math_noise():
+    assert is_valid_entity("A") is False
+    assert is_valid_entity("x") is False
+    assert is_valid_entity("#{ a | \u03d5}") is False
+    assert is_valid_entity("E*") is False
+    assert is_valid_entity("D(\u00b7)") is False
+    assert is_valid_entity("?y") is False
+    assert is_valid_entity("") is False
+
+
+def test_is_valid_entity_accepts_real_concepts_and_acronyms():
+    assert is_valid_entity("GraphRAG") is True
+    assert is_valid_entity("Knowledge Graph") is True
+    assert is_valid_entity("RAG") is True
+    assert is_valid_entity("LightRAG") is True
+    assert is_valid_entity("EM") is True
 
 
 # --- prompt building -------------------------------------------------------
@@ -116,11 +138,28 @@ def test_validate_deduplicates_relationships():
 
 def test_validate_skips_non_dict_relationships():
     data = {
-        "entities": ["A", "B"],
-        "relationships": ["not-a-dict", {"source": "A", "relation": "X", "target": "B"}],
+        "entities": ["GraphRAG", "RAG"],
+        "relationships": [
+            "not-a-dict",
+            {"source": "GraphRAG", "relation": "X", "target": "RAG"},
+        ],
     }
     _, rels = _validate(data)
     assert len(rels) == 1
+
+
+def test_validate_drops_noise_entities_and_their_relationships():
+    data = {
+        "entities": ["A", "GraphRAG", "E*", "RAG"],
+        "relationships": [
+            {"source": "A", "relation": "X", "target": "GraphRAG"},
+            {"source": "GraphRAG", "relation": "EXTENDS", "target": "RAG"},
+        ],
+    }
+    entities, rels = _validate(data)
+    assert entities == ["GraphRAG", "RAG"]
+    assert len(rels) == 1
+    assert rels[0].source == "GraphRAG"
 
 
 # --- extract_from_text -----------------------------------------------------
@@ -145,11 +184,11 @@ async def test_extract_from_text_reprompts_once_on_malformed():
     client = FakeClient(
         [
             "no json here",  # first attempt fails
-            '{"entities": ["A"], "relationships": []}',  # retry succeeds
+            '{"entities": ["GraphRAG"], "relationships": []}',  # retry succeeds
         ]
     )
     entities, rels = await extract_from_text(client, "text")
-    assert entities == ["A"]
+    assert entities == ["GraphRAG"]
     # Two generate calls happened: original + one retry.
     assert len(client.prompts) == 2
 

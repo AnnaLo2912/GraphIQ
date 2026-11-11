@@ -13,6 +13,7 @@ from typing import Any
 
 from .neo4j_client import Neo4jClient
 from . import graph_schema as schema
+from app.llm.extraction import is_valid_entity
 
 logger = logging.getLogger("graphiq.graph")
 
@@ -66,13 +67,17 @@ async def write_extraction_record(
     """
     chunk_index = record.get("chunk_index") or _chunk_index_from_id(record["chunk_id"])
 
+    # Drop noise entities (single letters, math symbols) before writing so the
+    # graph only contains meaningful names even from older extraction runs.
+    entities = [e for e in record.get("entities", []) if is_valid_entity(e)]
+
     write_params = {
         "document_id": record["document_id"],
         "filename": record.get("filename", ""),
         "chunk_id": record["chunk_id"],
         "page_number": record.get("page_number", 0),
         "chunk_index": chunk_index,
-        "entities": record.get("entities", []),
+        "entities": entities,
     }
     await client.run_write(schema.CYPHER_WRITE_EXTRACTION, write_params)
 
@@ -82,6 +87,9 @@ async def write_extraction_record(
         relation = rel.get("relation", "").strip()
         target = rel.get("target", "").strip()
         if not (source and relation and target):
+            continue
+        # Skip relationships whose endpoints are noise.
+        if not (is_valid_entity(source) and is_valid_entity(target)):
             continue
         try:
             query = schema.relationship_cypher(relation)

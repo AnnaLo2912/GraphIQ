@@ -45,19 +45,19 @@ async def main(question: str, hops: int) -> None:
 
     print(f"Matched entities ({len(result.matched_entities)}):")
     for e in result.matched_entities:
-        print(f"  - {e}")
+        print(f"  - {e!r}")
 
     print(f"\nEntity-entity edges ({len(result.edges)}):")
     for edge in result.edges:
-        print(f"  ({edge.source}) -[{edge.relation}]-> ({edge.target})")
+        print(f"  ({edge.source!r}) -[{edge.relation!r}]-> ({edge.target!r})")
 
     if hops > 1:
         extra = [n for n in result.nodes if n not in result.matched_entities]
-        print(f"\nReached via {hops}-hop expansion: {sorted(set(extra))}")
+        print(f"\nReached via {hops}-hop expansion: {sorted(set(extra))!r}")
 
     print(f"\nEvidence chunks ({len(result.evidence)}):")
     for ev in result.evidence:
-        print(f"  {ev.filename} p.{ev.page_number}  ({ev.chunk_id})  mentions {ev.entities}")
+        print(f"  {ev.filename} p.{ev.page_number}  ({ev.chunk_id})  mentions {ev.entities!r}")
 
     await client.close()
 

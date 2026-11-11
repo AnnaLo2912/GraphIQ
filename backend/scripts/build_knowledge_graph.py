@@ -97,7 +97,8 @@ async def main(limit: int, clear: bool) -> None:
     triples = await dump_entity_graph(client)
     print(f"Entity-entity triples in graph: {len(triples)}")
     for t in triples[:10]:
-        print(f"  ({t['source']}) -[{t['relation']}]-> ({t['target']})")
+        # repr() keeps non-ASCII (math symbols) safe on Windows cp1252 consoles.
+        print(f"  ({t['source']!r}) -[{t['relation']!r}]-> ({t['target']!r})")
 
     await client.close()
 

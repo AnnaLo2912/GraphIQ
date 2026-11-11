@@ -48,6 +48,10 @@ Rules:
 - "relationships" must be an array of objects with exactly "source", "relation", "target".
 - Every source/target in a relationship must also appear as an entity.
 - Only extract what is actually stated in the text. Do not invent facts.
+- Extract only meaningful multi-character names: concepts, methods, models,
+  datasets, papers, metrics, organizations.
+- Do NOT extract single letters, math symbols/variables (A, x, phi, E*),
+  punctuation-only strings, or sentence fragments as entities.
 
 Respond with JSON in exactly this shape:
 {example}
@@ -66,6 +70,37 @@ def normalize_entity(name: str) -> str:
     name = name.strip().strip("\"'\u201c\u201d")
     name = re.sub(r"\s+", " ", name)
     return name
+
+
+def is_valid_entity(name: str) -> bool:
+    """Reject noise entities the LLM often emits from math-heavy paper text.
+
+    Drops single letters (``A``, ``x``), pure-symbol / math fragments
+    (``#{ a | \u03d5}``, ``E*``, ``D(\u00b7)``), and other too-short tokens that
+    match almost any query as a substring. Keeps meaningful multi-character
+    names (concepts, methods, models, datasets) and legitimate short acronyms
+    of 2+ alphanumeric characters (``RAG``, ``EM``, ``AR``).
+    """
+    if not name or not name.strip():
+        return False
+    stripped = name.strip()
+    # Must contain at least one alphanumeric character.
+    if not any(c.isalnum() for c in stripped):
+        return False
+    # Count alphanumeric characters; require at least 2.
+    alnum = sum(1 for c in stripped if c.isalnum())
+    if alnum < 2:
+        return False
+    # Mostly punctuation/symbols (e.g. "#{ a | \u03d5}", "D(\u00b7)", "E\u2217"): keep only
+    # if alphanumeric characters dominate or the name is a short clean token.
+    non_alnum = sum(1 for c in stripped if not c.isalnum() and not c.isspace())
+    if non_alnum > 0 and alnum < 3 and non_alnum >= alnum:
+        return False
+    # Multi-token names where every token is a single letter ("A B") are noise.
+    tokens = re.findall(r"[A-Za-z0-9]+", stripped)
+    if tokens and all(len(t) == 1 for t in tokens) and len(tokens) <= 3:
+        return False
+    return True
 
 
 def normalize_relation(relation: str) -> str:
@@ -118,7 +153,7 @@ def _validate(data: dict[str, Any]) -> tuple[list[str], list[ExtractedRelationsh
     for e in raw_entities:
         if isinstance(e, str):
             name = normalize_entity(e)
-            if name and name.lower() not in seen:
+            if name and name.lower() not in seen and is_valid_entity(name):
                 entities.append(name)
                 seen.add(name.lower())
 
@@ -135,11 +170,14 @@ def _validate(data: dict[str, Any]) -> tuple[list[str], list[ExtractedRelationsh
         except (ValidationError, TypeError, ValueError):
             logger.warning("Skipping malformed relationship: %r", r)
             continue
+        # Drop relationships whose endpoints are noise (single letters, math).
+        if not (is_valid_entity(rel.source) and is_valid_entity(rel.target)):
+            continue
         if rel.source and rel.relation and rel.target:
             # ensure endpoint entities are in the list
             for name in (rel.source, rel.target):
                 n = normalize_entity(name)
-                if n and n.lower() not in seen:
+                if n and n.lower() not in seen and is_valid_entity(n):
                     entities.append(n)
                     seen.add(n.lower())
             relationships.append(rel)
@@ -217,6 +255,7 @@ __all__ = [
     "build_user_prompt",
     "extract_from_text",
     "extract_chunk",
+    "is_valid_entity",
     "normalize_entity",
     "normalize_relation",
     "SYSTEM_PROMPT",
