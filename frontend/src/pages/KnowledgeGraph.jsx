@@ -5,10 +5,10 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { EmptyState, ErrorAlert, NotReadyAlert } from '@/components/common/EmptyState.jsx'
+import { EmptyState, ErrorAlert } from '@/components/common/EmptyState.jsx'
 import FlowGraph from '@/components/graph/FlowGraph.jsx'
 import useAsync from '@/hooks/useAsync.js'
-import { ApiNotReady, fetchGraph } from '@/services/api.js'
+import { fetchGraph } from '@/services/api.js'
 
 const LEGEND = [
   { label: 'Document', cls: 'border-sky-500/60 bg-sky-500/10' },
@@ -97,7 +97,6 @@ export default function KnowledgeGraph() {
       </div>
 
       <ErrorAlert error={graphQuery.error} title="Couldn’t load the graph" />
-      <NotReadyAlert error={graphQuery.error} feature="Graph endpoint (GET /api/graph)" />
 
       {graphQuery.loading && (
         <Skeleton className="h-[60vh] min-h-96 w-full" />
@@ -107,20 +106,12 @@ export default function KnowledgeGraph() {
         <EmptyState
           icon={Network}
           title="The graph is empty"
-          description="Run Stage 0 first: extraction, then graph building, so nodes land in Neo4j."
+          description="Upload documents and run ingestion so entities and relationships land in the graph."
         />
       )}
 
       {!graphQuery.loading && !graphQuery.error && graph && nodeCount > 0 && (
         <FlowGraph graph={graph} />
-      )}
-
-      {!graphQuery.loading && graphQuery.error instanceof ApiNotReady && !graph && (
-        <EmptyState
-          icon={Network}
-          title="Graph endpoint not available yet"
-          description="GET /api/graph ships in Phase 11. Until then, explore the schema in the docs — nodes are Document, Chunk, Entity; edges carry relations like CITES, MENTIONS, RELATES_TO."
-        />
       )}
 
       <Alert>

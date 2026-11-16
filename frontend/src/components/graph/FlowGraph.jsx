@@ -32,7 +32,14 @@ function GraphNode({ data }) {
 const NODE_TYPES = { graphNode: GraphNode }
 
 // Converts the /api/graph payload into React Flow nodes/edges.
-// Nodes are laid out in columns by type: Document | Chunk | Entity.
+// Nodes are grouped into zones by type (Document | Chunk | Entity), left to
+// right. Each zone is packed into a grid so hundreds of nodes keep a sane
+// aspect ratio instead of forming one endless vertical line.
+const COLUMN_ORDER = ['Document', 'Chunk', 'Entity']
+const CELL_W = 220
+const CELL_H = 76
+const ZONE_GAP = 140
+
 export function toFlowData(graph) {
   const rawNodes = graph?.nodes ?? []
   const rawEdges = graph?.edges ?? []
@@ -44,18 +51,30 @@ export function toFlowData(graph) {
     if (n.label) lookup.set(String(n.label), n)
   }
 
-  const columns = {}
-  const COLUMN_ORDER = ['Document', 'Chunk', 'Entity']
-  const flowNodes = nodes.map((n) => {
-    const colIdx = Math.max(0, COLUMN_ORDER.indexOf(n.type ?? 'Entity'))
-    columns[colIdx] = columns[colIdx] ?? []
-    columns[colIdx].push(n.id)
-    return {
-      id: String(n.id),
-      type: 'graphNode',
-      position: { x: colIdx * 340, y: (columns[colIdx].length - 1) * 76 },
-      data: { label: n.label ?? String(n.id), type: n.type },
-    }
+  const zones = COLUMN_ORDER.map(() => [])
+  for (const n of nodes) {
+    const type = COLUMN_ORDER.includes(n.type) ? n.type : 'Entity'
+    zones[COLUMN_ORDER.indexOf(type)].push(n)
+  }
+
+  const flowNodes = []
+  let zoneX = 0
+  zones.forEach((zone) => {
+    if (zone.length === 0) return
+    // Choose grid width so the zone block is roughly square in pixels.
+    const cols = Math.max(1, Math.round(Math.sqrt((zone.length * CELL_H) / CELL_W)))
+    zone.forEach((n, i) => {
+      flowNodes.push({
+        id: String(n.id),
+        type: 'graphNode',
+        position: {
+          x: zoneX + (i % cols) * CELL_W,
+          y: Math.floor(i / cols) * CELL_H,
+        },
+        data: { label: n.label ?? String(n.id), type: n.type },
+      })
+    })
+    zoneX += cols * CELL_W + ZONE_GAP
   })
 
   const flowEdges = []
@@ -88,8 +107,8 @@ export default function FlowGraph({ graph }) {
         edges={edges}
         nodeTypes={NODE_TYPES}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.2}
+        fitViewOptions={{ padding: 0.15 }}
+        minZoom={0.05}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ animated: true, type: 'smoothstep' }}
