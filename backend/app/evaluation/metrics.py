@@ -3,6 +3,7 @@
 All functions here are pure so the benchmark is reproducible and testable:
 
 - ``score_retrieval``  — Hit@k and recall of gold items for one question,
+- ``score_ranking``    — Precision@k and MRR of the returned items,
 - ``faithfulness``     — fraction of answer content words supported by the
   retrieved context (lexical grounding; no external LLM judge),
 - ``aggregate``        — means over per-question rows for one mode.
@@ -11,6 +12,11 @@ Definitions (also shown in the UI):
 
 - **Hit@k**    1.0 if *any* gold item was found in the top-k retrieval, else 0.
 - **Recall**   fraction of gold items found in the top-k retrieval.
+- **Precision@k** fraction of the *returned* top-k items that hit a gold
+  target. The denominator is the number of items actually returned (capped at
+  k), so a mode returning fewer than k items is not penalised for it.
+- **MRR**      reciprocal rank of the first relevant returned item (1/rank);
+  0 when nothing relevant was returned. Rewards putting gold evidence first.
 - **Faithfulness** fraction of the answer's content words that also appear in
   the retrieved context. 1.0 means every content word is grounded in evidence.
 """
@@ -86,6 +92,40 @@ def score_retrieval(
     return hit, recall
 
 
+def score_ranking(
+    gold_items: Sequence[str],
+    retrieved_items: Sequence[str],
+    k: int | None = None,
+) -> tuple[float, float]:
+    """Return ``(precision_at_k, mrr)`` for one question.
+
+    ``gold_items``     what should have been retrieved (entities or terms).
+    ``retrieved_items`` what the mode actually returned, best-ranked first.
+    ``k``              only the first ``k`` returned items are considered
+                       (``None`` = all of them).
+
+    - Precision@k = relevant returned items / items actually returned
+      (denominator capped at ``k`` — see the module docstring).
+    - MRR = 1 / rank of the first relevant returned item, else 0.
+    """
+    if not gold_items:
+        return 0.0, 0.0
+    considered = list(retrieved_items) if k is None else list(retrieved_items[:k])
+    if not considered:
+        return 0.0, 0.0
+    relevant = [
+        1 if any(_finds(gold, item) for gold in gold_items) else 0
+        for item in considered
+    ]
+    precision = sum(relevant) / len(considered)
+    mrr = 0.0
+    for rank, is_relevant in enumerate(relevant, start=1):
+        if is_relevant:
+            mrr = 1.0 / rank
+            break
+    return precision, mrr
+
+
 def faithfulness(answer: str, context_texts: Iterable[str]) -> float:
     """Fraction of the answer's content words present in the retrieved context.
 
@@ -104,17 +144,29 @@ def faithfulness(answer: str, context_texts: Iterable[str]) -> float:
     return supported / len(answer_words)
 
 
+def _optional_mean(rows: Sequence[dict], key: str) -> float | None:
+    """Mean of ``key`` over rows that carry it; ``None`` when none do.
+
+    Keeps ``aggregate`` backward-compatible with result files written before
+    precision/MRR existed (their rows simply lack the keys).
+    """
+    values = [r[key] for r in rows if r.get(key) is not None]
+    return sum(values) / len(values) if values else None
+
+
 def aggregate(rows: Sequence[dict]) -> dict:
     """Aggregate per-question rows for a single mode into run-level metrics.
 
     Each row needs ``hit``, ``recall``, ``latency_ms`` and may carry
-    ``faithfulness`` (``None`` when generation was skipped → excluded from the
-    mean instead of dragged to zero).
+    ``precision``, ``mrr`` and ``faithfulness`` (``None`` when generation was
+    skipped → excluded from the mean instead of dragged to zero).
     """
     if not rows:
         return {
             "hit_at_k": 0.0,
             "recall": 0.0,
+            "precision": None,
+            "mrr": None,
             "faithfulness": None,
             "avg_latency_ms": 0.0,
             "n_questions": 0,
@@ -124,6 +176,8 @@ def aggregate(rows: Sequence[dict]) -> dict:
     return {
         "hit_at_k": sum(r["hit"] for r in rows) / n,
         "recall": sum(r["recall"] for r in rows) / n,
+        "precision": _optional_mean(rows, "precision"),
+        "mrr": _optional_mean(rows, "mrr"),
         "faithfulness": (
             sum(faith_values) / len(faith_values) if faith_values else None
         ),

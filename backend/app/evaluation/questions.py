@@ -26,7 +26,12 @@ class GoldQuestion:
 
 # Curated against the 6-paper corpus (GraphRAG, LightRAG, HybridRAG,
 # KnowledgeGraph, G-retrieval, RAG survey). Entity names verified to exist in
-# the Neo4j graph.
+# the extraction set that feeds the Neo4j graph.
+#
+# Graph-mode scoring depends on the entity *linker* (keyword match against the
+# question), so every gold entity name — or its significant tokens — must also
+# appear in the question text itself. gold_terms are substrings the vector
+# retriever should surface in its top-k chunk texts.
 GOLD_QUESTIONS: list[GoldQuestion] = [
     GoldQuestion(
         id="q1",
@@ -63,6 +68,43 @@ GOLD_QUESTIONS: list[GoldQuestion] = [
         question="What are embeddings used for in retrieval?",
         gold_entities=["Embeddings", "retrieval"],
         gold_terms=["embedding"],
+    ),
+    # --- extended set: relationship / multi-hop oriented questions -----------
+    GoldQuestion(
+        id="q7",
+        question="How does community detection help GraphRAG summarize documents?",
+        gold_entities=["community detection", "GraphRAG"],
+        gold_terms=["community detection"],
+    ),
+    GoldQuestion(
+        id="q8",
+        question="How does LightRAG organize knowledge compared to GraphRAG?",
+        gold_entities=["LightRAG", "GraphRAG"],
+        gold_terms=["LightRAG", "GraphRAG"],
+    ),
+    GoldQuestion(
+        id="q9",
+        question="Which query languages are used to query RDF knowledge graphs?",
+        gold_entities=["SPARQL", "RDF"],
+        gold_terms=["SPARQL"],
+    ),
+    GoldQuestion(
+        id="q10",
+        question="How do TransE and RDF2Vec embeddings support knowledge graph completion?",
+        gold_entities=["TransE", "RDF2Vec"],
+        gold_terms=["knowledge graph completion", "TransE"],
+    ),
+    GoldQuestion(
+        id="q11",
+        question="How does RAGAS evaluate the quality of RAG systems?",
+        gold_entities=["RAGAS", "RAG systems"],
+        gold_terms=["RAGAS"],
+    ),
+    GoldQuestion(
+        id="q12",
+        question="How does the PCST algorithm retrieve subgraphs in G-Retriever?",
+        gold_entities=["PCST", "G-Retriever"],
+        gold_terms=["Prize-Collecting Steiner Tree", "PCST"],
     ),
 ]
 

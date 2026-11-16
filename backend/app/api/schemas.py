@@ -28,3 +28,22 @@ class IngestRequest(BaseModel):
         default=True,
         description="Also re-embed chunks into the Chroma index (slower)",
     )
+
+
+class EvaluationRunRequest(BaseModel):
+    """Body for ``POST /api/evaluation/run`` (Benchmark page)."""
+
+    modes: list[Literal["graph", "vector", "hybrid"]] = Field(
+        default_factory=lambda: ["vector", "graph", "hybrid"],
+        description="Retrieval modes to benchmark (comparison needs 2+)",
+    )
+    question_ids: list[str] | None = Field(
+        default=None,
+        description="Subset of gold question ids to run; None = all questions",
+    )
+    top_k: int = Field(default=5, ge=1, le=20,
+                       description="Retrieval depth for every mode")
+    generate: bool = Field(
+        default=True,
+        description="Also generate answers and score faithfulness (slower)",
+    )

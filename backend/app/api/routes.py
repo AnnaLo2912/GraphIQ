@@ -9,7 +9,10 @@ The frontend only ever calls ``/api/*`` (Vite proxy → this router):
     POST /api/documents/ingest run extract + chunk (+ re-index)  (Phase 11)
     POST /api/query            answer a question (3 modes)       (Phase 11)
     GET  /api/graph            export/focus the KG for React Flow(Phase 11)
-    GET  /api/evaluation/results  benchmark results              (Phase 13)
+    GET  /api/evaluation/results  stored benchmark results       (Phase 13)
+    GET  /api/evaluation/questions gold question set for the page (Phase 14)
+    POST /api/evaluation/run   start a benchmark run (subset)    (Phase 14)
+    GET  /api/evaluation/status live progress of the current run (Phase 14)
 
 Heavy work (PDF extraction, vector indexing) runs in a worker thread so the
 event loop keeps serving other requests.
@@ -20,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
 
@@ -27,17 +31,19 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from ..config.settings import settings
 from ..embeddings.vector_store import VectorIndex
-from ..evaluation import load_results
+from ..evaluation import load_results, run_benchmark
+from ..evaluation.questions import get_questions
 from ..generation import generate_answer
 from ..graph.export import export_graph, focused_graph, graph_stats
 from ..graph.service import build_client
 from ..ingestion.chunk_store import ChunkStore
 from ..ingestion.corpus import list_corpus, run_pipeline, save_upload
+from ..llm import get_llm, llm_provider_name
 from ..retrieval.graph_retriever import retrieve_graph
 from ..retrieval.hybrid_retriever import retrieve_hybrid
 from ..retrieval.models import GraphRetrievalResult
 from ..retrieval.vector_retriever import VectorHit, retrieve_vector
-from .schemas import IngestRequest, QueryRequest
+from .schemas import EvaluationRunRequest, IngestRequest, QueryRequest
 
 logger = logging.getLogger("graphiq.api")
 
@@ -63,6 +69,30 @@ def get_vector_index() -> VectorIndex:
     return VectorIndex()
 
 
+# --- benchmark run state (Phase 14) -----------------------------------------
+#
+# One run at a time: POST /evaluation/run spawns a background task that
+# updates _EVAL_RUN via the runner's progress callback; GET /evaluation/status
+# is polled by the frontend while it runs.
+
+_EVAL_RUN: dict[str, Any] = {
+    "state": "idle",  # idle | running | done | error
+    "running": False,
+    "started_at": None,
+    "finished_at": None,
+    "done": 0,
+    "total": 0,
+    "current_mode": None,
+    "current_question": None,
+    "modes": [],
+    "question_ids": [],
+    "top_k": None,
+    "generate": None,
+    "error": None,
+}
+_EVAL_TASK: asyncio.Task | None = None
+
+
 # --- helpers ----------------------------------------------------------------
 
 
@@ -83,6 +113,8 @@ async def health_payload() -> dict[str, Any]:
         "status": "ok",
         "app": "GraphIQ",
         "version": API_VERSION,
+        "llm_provider": llm_provider_name(),
+        "llm_model": get_llm().model,
         "ollama_base_url": settings.ollama_base_url,
         "ollama_model": settings.ollama_model,
         "neo4j_configured": bool(settings.neo4j_password),
@@ -246,7 +278,8 @@ async def api_query(payload: QueryRequest) -> dict[str, Any]:
         "edges": len(retrieval.edges),
         "edges_retrieved": full_edge_count,
         "matched_entities": len(retrieval.matched_entities),
-        "model": generation.model or settings.ollama_model,
+        "model": generation.model or get_llm().model,
+        "llm_provider": llm_provider_name(),
         "retrieval_ms": round(retrieval_ms, 1),
         "generation_ms": round(generation.latency_ms, 1),
         "total_ms": round(retrieval_ms + generation.latency_ms, 1),
@@ -294,8 +327,119 @@ async def api_graph(q: str | None = None, limit: int = 1500) -> dict[str, Any]:
 async def api_evaluation_results() -> dict[str, Any]:
     """Stored benchmark results (Phase 13) for the Evaluation page.
 
-    Produced by ``python -m scripts.run_evaluation``; when no run exists yet
-    the payload is empty (``available: false``) so the UI can show its
-    "run the benchmark" hint instead of fake numbers.
+    Produced by ``python -m scripts.run_evaluation`` or ``POST
+    /api/evaluation/run``; when no run exists yet the payload is empty
+    (``available: false``) so the UI can show its "run the benchmark" hint
+    instead of fake numbers.
     """
     return load_results()
+
+
+@api_router.get("/evaluation/questions")
+async def api_evaluation_questions() -> dict[str, Any]:
+    """The gold question set the Benchmark page lets you select from."""
+    questions = get_questions()
+    return {
+        "count": len(questions),
+        "questions": [
+            {
+                "id": q.id,
+                "question": q.question,
+                "gold_entities": q.gold_entities,
+                "gold_terms": q.gold_terms,
+            }
+            for q in questions
+        ],
+    }
+
+
+async def _execute_benchmark_run(payload: EvaluationRunRequest, questions, modes) -> None:
+    """Background task: run the benchmark, then publish done/error state."""
+
+    def progress(info: dict[str, Any]) -> None:
+        _EVAL_RUN.update(info)
+
+    try:
+        # index/store are built lazily inside the runner (keeps this module's
+        # import surface — and tests — free of Chroma/Neo4j handles).
+        await run_benchmark(
+            modes=modes,
+            top_k=payload.top_k,
+            generate=payload.generate,
+            questions=questions,
+            progress=progress,
+        )
+        _EVAL_RUN.update(state="done", current_mode=None, current_question=None)
+        logger.info("Benchmark run finished: %s", modes)
+    except Exception as exc:  # noqa: BLE001 — surfaced to the UI as run.error
+        logger.exception("Benchmark run failed")
+        _EVAL_RUN.update(state="error", error=str(exc),
+                         current_mode=None, current_question=None)
+    finally:
+        _EVAL_RUN["running"] = False
+        _EVAL_RUN["finished_at"] = datetime.now(timezone.utc).isoformat(
+            timespec="seconds"
+        )
+
+
+@api_router.post("/evaluation/run")
+async def api_evaluation_run(payload: EvaluationRunRequest) -> dict[str, Any]:
+    """Start a benchmark run over the selected modes × questions.
+
+    Runs as a background task so the request returns immediately; the page
+    polls ``GET /api/evaluation/status`` for progress. Only one run may be in
+    flight (409 otherwise). Results are persisted to the standard results
+    file and replace the previous run.
+    """
+    global _EVAL_TASK
+
+    if _EVAL_TASK is not None and not _EVAL_TASK.done():
+        raise HTTPException(
+            status_code=409, detail="A benchmark run is already in progress."
+        )
+
+    # Preserve order, drop duplicates (list[str] allows them).
+    modes = list(dict.fromkeys(payload.modes))
+    if not modes:
+        raise HTTPException(status_code=400, detail="Select at least one mode.")
+
+    by_id = {q.id: q for q in get_questions()}
+    if payload.question_ids is None:
+        selected_ids = list(by_id)
+    else:
+        selected_ids = list(dict.fromkeys(payload.question_ids))
+        unknown = [qid for qid in selected_ids if qid not in by_id]
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown question ids: {', '.join(unknown)}",
+            )
+    if not selected_ids:
+        raise HTTPException(status_code=400, detail="Select at least one question.")
+    questions = [by_id[qid] for qid in selected_ids]
+
+    _EVAL_RUN.update({
+        "state": "running",
+        "running": True,
+        "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "finished_at": None,
+        "done": 0,
+        "total": len(modes) * len(questions),
+        "current_mode": None,
+        "current_question": None,
+        "modes": modes,
+        "question_ids": selected_ids,
+        "top_k": payload.top_k,
+        "generate": payload.generate,
+        "error": None,
+    })
+    _EVAL_TASK = asyncio.create_task(
+        _execute_benchmark_run(payload, questions, modes)
+    )
+    return dict(_EVAL_RUN)
+
+
+@api_router.get("/evaluation/status")
+async def api_evaluation_status() -> dict[str, Any]:
+    """Live progress of the current (or last) benchmark run."""
+    return dict(_EVAL_RUN)

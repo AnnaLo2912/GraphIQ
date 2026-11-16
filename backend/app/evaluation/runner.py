@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from ..retrieval.models import GraphRetrievalResult
-from .metrics import aggregate, faithfulness, score_retrieval
+from .metrics import aggregate, faithfulness, score_ranking, score_retrieval
 from .questions import GoldQuestion, get_questions
 
 logger = logging.getLogger("graphiq.evaluation")
@@ -147,6 +147,7 @@ async def run_benchmark(
     llm=None,
     path: Path | None = None,
     close_client: bool = True,
+    progress=None,
 ) -> dict[str, Any]:
     """Run the benchmark and persist the results. Returns the payload.
 
@@ -154,6 +155,10 @@ async def run_benchmark(
     default to the real implementations; tests pass fakes. The client is opened
     lazily (only graph/hybrid modes need it) and closed afterwards when
     ``close_client`` is True.
+
+    ``progress`` is an optional ``callable(dict)`` invoked after every
+    question with ``{done, total, current_mode, current_question}`` so the
+    API can stream live status to the Benchmark page.
     """
     from ..generation import generate_answer
     from ..retrieval.graph_retriever import retrieve_graph
@@ -190,6 +195,8 @@ async def run_benchmark(
 
     per_question: list[dict[str, Any]] = []
     runs: list[dict[str, Any]] = []
+    total = len(modes) * len(questions)
+    done = 0
 
     try:
         for mode in modes:
@@ -215,7 +222,13 @@ async def run_benchmark(
                 retrieval_ms = (time.perf_counter() - started) * 1000.0
 
                 gold, retrieved = _gold_retrieved(mode, q, retrieval, vector_hits)
+                # Every mode is scored on its top-k items only: vector already
+                # returns k hits, but graph/hybrid can surface more matched
+                # entities — without the cap their recall would be inflated
+                # relative to vector.
+                retrieved = retrieved[:top_k]
                 hit, recall = score_retrieval(gold, retrieved)
+                precision, mrr = score_ranking(gold, retrieved, k=top_k)
 
                 vector_texts = {h.chunk_id: h.text for h in vector_hits}
                 context = _context_texts(retrieval, store, vector_texts)
@@ -236,6 +249,8 @@ async def run_benchmark(
                     "question": q.question,
                     "hit": hit,
                     "recall": recall,
+                    "precision": precision,
+                    "mrr": mrr,
                     "faithfulness": faith,
                     "retrieval_ms": round(retrieval_ms, 1),
                     "generation_ms": round(generation_ms, 1),
@@ -247,10 +262,19 @@ async def run_benchmark(
                 rows.append(row)
                 per_question.append(row)
                 logger.info(
-                    "[%s] %s hit=%.0f recall=%.2f faith=%s",
-                    mode, q.id, hit, recall,
+                    "[%s] %s hit=%.0f recall=%.2f precision=%.2f mrr=%.2f faith=%s",
+                    mode, q.id, hit, recall, precision, mrr,
                     "n/a" if faith is None else f"{faith:.2f}",
                 )
+
+                done += 1
+                if progress is not None:
+                    progress({
+                        "done": done,
+                        "total": total,
+                        "current_mode": mode,
+                        "current_question": q.question,
+                    })
 
             summary = {"mode": mode, **aggregate(rows)}
             runs.append(summary)
@@ -262,6 +286,7 @@ async def run_benchmark(
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "top_k": top_k,
         "generate": generate,
+        "modes": list(modes),
         "n_questions": len(questions),
         "runs": runs,
         "per_question": per_question,
