@@ -11,12 +11,10 @@ export default function Query() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [result, setResult] = useState(null)
-  const [asked, setAsked] = useState(null)
 
   const submit = async (question, mode, topK) => {
     setLoading(true)
     setError(null)
-    setAsked({ question, mode })
     addRecentQuestion(question, mode)
     try {
       setResult(await runQuery(question, mode, topK))
@@ -39,15 +37,8 @@ export default function Query() {
 
       <QueryForm loading={loading} onSubmit={submit} />
 
-      {asked && (
-        <p className="text-xs text-muted-foreground">
-          Asked: <span className="text-foreground/80">“{asked.question}”</span> · mode{' '}
-          {asked.mode}
-        </p>
-      )}
-
       {error instanceof ApiNotReady && (
-        <NotReadyAlert error={error} feature="Query answering (POST /api/query)" />
+        <NotReadyAlert error={error} feature="Query answering" />
       )}
       <ErrorAlert error={error} title="Query failed" />
 

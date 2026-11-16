@@ -1,20 +1,9 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronUp, Network, Quote, Sparkles, Table2 } from 'lucide-react'
+import { Network, Quote, Sparkles, Table2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-
-function StatChip({ label, value }) {
-  if (value === undefined || value === null) return null
-  return (
-    <Badge variant="secondary" className="font-normal tabular-nums">
-      {label}: {value}
-    </Badge>
-  )
-}
 
 function Section({ icon: Icon, title, description, children }) {
   return (
@@ -30,20 +19,14 @@ function Section({ icon: Icon, title, description, children }) {
   )
 }
 
-// Renders the full /api/query response: answer, stats, sources, evidence,
-// graph context, and the transparency panel.
+// Renders the /api/query response: answer, sources, evidence, graph context.
 export default function ResultView({ result }) {
-  const [showHow, setShowHow] = useState(false)
-
   const answer = result.answer ?? ''
   const sources = result.sources ?? []
   const evidence = result.evidence ?? []
   const graph = result.graph ?? {}
   const entities = graph.entities ?? []
   const edges = graph.edges ?? []
-  const stats = result.stats ?? {}
-  const computedTotal = (stats.retrieval_ms ?? 0) + (stats.generation_ms ?? 0)
-  const totalMs = stats.total_ms ?? (computedTotal > 0 ? computedTotal : '—')
 
   return (
     <div className="grid gap-6 xl:grid-cols-3">
@@ -54,60 +37,9 @@ export default function ResultView({ result }) {
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Sparkles className="size-4 text-primary" /> Answer
             </CardTitle>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <StatChip label="mode" value={stats.mode} />
-              <StatChip label="entities" value={stats.entities} />
-              <StatChip label="hops" value={stats.hops} />
-              <StatChip label="chunks" value={stats.chunks} />
-              <StatChip label="retrieval" value={stats.retrieval_ms && `${stats.retrieval_ms} ms`} />
-              <StatChip label="generation" value={stats.generation_ms && `${stats.generation_ms} ms`} />
-            </div>
           </CardHeader>
           <CardContent>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{answer}</p>
-          </CardContent>
-        </Card>
-
-        {/* Transparency */}
-        <Card>
-          <CardContent className="p-0">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between px-5 py-4 text-sm font-medium hover:bg-muted/40"
-              onClick={() => setShowHow((v) => !v)}
-            >
-              How was this answer generated?
-              {showHow ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-            </button>
-            {showHow && (
-              <div className="space-y-3 border-t border-border px-5 py-4 text-sm text-muted-foreground">
-                <ol className="space-y-2">
-                  <li>
-                    <span className="font-medium text-foreground">1. Retrieve.</span>{' '}
-                    {stats.mode === 'vector'
-                      ? `Vector search over chunk embeddings, top-${stats.top_k ?? 'k'}.`
-                      : stats.mode === 'hybrid'
-                        ? 'Vector candidates merged with graph-based context (Phase 10).'
-                        : `Matched ${stats.matched_entities ?? '—'} seed entities in the question, then walked ${stats.hops ?? '—'} hop(s) in Neo4j.`}
-                  </li>
-                  <li>
-                    <span className="font-medium text-foreground">2. Context.</span> Subgraph of{' '}
-                    {stats.entities ?? '—'} entities and {stats.edges ?? '—'} relationships plus{' '}
-                    {stats.chunks ?? '—'} source chunks were passed to the model.
-                  </li>
-                  <li>
-                    <span className="font-medium text-foreground">3. Generate.</span> Ollama{' '}
-                    <span className="font-mono">{stats.model ?? 'gemma3:4b'}</span> produced the
-                    answer from that context only — citations below point at the evidence.
-                  </li>
-                </ol>
-                <Separator />
-                <p className="text-xs">
-                  Retrieval {stats.retrieval_ms ?? '—'} ms · Generation{' '}
-                  {stats.generation_ms ?? '—'} ms · Total {totalMs} ms
-                </p>
-              </div>
-            )}
           </CardContent>
         </Card>
 

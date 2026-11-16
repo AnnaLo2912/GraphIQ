@@ -18,16 +18,16 @@ export function EmptyState({ icon: Icon = Inbox, title, description, children })
   )
 }
 
-// Shown when a backend endpoint has not been implemented yet (Phase 11/13).
-export function NotReadyAlert({ error, feature, phase = 11 }) {
+// Shown when a backend endpoint answers 404/405 (older backend build).
+export function NotReadyAlert({ error, feature }) {
   if (!(error instanceof ApiNotReady)) return null
   return (
     <Alert>
       <Construction className="size-4" />
-      <AlertTitle>{feature} isn’t wired up yet</AlertTitle>
+      <AlertTitle>{feature} isn’t available</AlertTitle>
       <AlertDescription>
-        This endpoint lands in Phase {phase} (FastAPI routes / evaluation). The
-        UI is ready and will light up as soon as the backend ships it.
+        The backend doesn’t expose this endpoint yet. Restart it with the latest
+        code and try again.
       </AlertDescription>
     </Alert>
   )

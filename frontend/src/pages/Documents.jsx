@@ -71,7 +71,7 @@ function UploadDialog({ open, onOpenChange, onUploaded }) {
           <DialogTitle>Upload paper</DialogTitle>
           <DialogDescription>
             PDFs are stored under <span className="font-mono">data/raw/</span> and
-            processed by the Stage&nbsp;0 pipeline until Phase 11 ingestion lands.
+            processed into the corpus when you run ingestion.
           </DialogDescription>
         </DialogHeader>
 
@@ -109,8 +109,8 @@ function UploadDialog({ open, onOpenChange, onUploaded }) {
             <CheckCircle2 className="size-4 text-emerald-400" />
             <AlertTitle>Uploaded {done}</AlertTitle>
             <AlertDescription>
-              Run extraction, then graph building, from{' '}
-              <span className="font-mono">backend/scripts/</span> to index it.
+              Click <span className="font-medium">Re-run pipeline</span> to
+              process it into the corpus.
             </AlertDescription>
           </Alert>
         )}
@@ -176,7 +176,13 @@ export default function Documents() {
         <Alert className="border-emerald-500/30 bg-emerald-500/10">
           <CheckCircle2 className="size-4 text-emerald-400" />
           <AlertTitle>Ingestion complete</AlertTitle>
-          <AlertDescription>{JSON.stringify(ingestResult)}</AlertDescription>
+          <AlertDescription>
+            {ingestResult.chunks ?? ingestResult.chunked ?? 0} chunks processed
+            {typeof ingestResult.vector_indexed === 'number'
+              ? ` · ${ingestResult.vector_indexed} indexed for search`
+              : ''}
+            .
+          </AlertDescription>
         </Alert>
       )}
 
@@ -186,8 +192,7 @@ export default function Documents() {
             <FileText className="size-4" /> Corpus
           </CardTitle>
           <CardDescription>
-            Loaded from <span className="font-mono">data/raw/</span> · list via{' '}
-            <span className="font-mono">GET /api/documents</span> (Phase 11)
+            Loaded from <span className="font-mono">data/raw/</span>
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -202,7 +207,7 @@ export default function Documents() {
               <EmptyState
                 icon={FileText}
                 title="No documents indexed yet"
-                description="Upload a PDF or drop papers into data/raw/, then run the extraction and graph-building scripts."
+                description="Upload a PDF to add your first paper to the corpus."
               >
                 <Button size="sm" onClick={() => setUploadOpen(true)}>
                   <Upload className="size-4" /> Upload PDF
@@ -254,14 +259,6 @@ export default function Documents() {
           )}
         </CardContent>
       </Card>
-
-      <Alert>
-        <ScanLine className="size-4" />
-        <AlertTitle>Pipeline reminder (Stage 0)</AlertTitle>
-        <AlertDescription className="font-mono text-xs leading-relaxed">
-          python scripts/extract_entities.py → python scripts/build_knowledge_graph.py
-        </AlertDescription>
-      </Alert>
 
       <UploadDialog
         open={uploadOpen}

@@ -1,5 +1,5 @@
 // Recent questions: kept in localStorage so the Dashboard can show history
-// without needing a backend. Phase 11 may move this server-side later.
+// without needing a backend.
 const KEY = 'graphiq.recentQuestions'
 const MAX = 8
 

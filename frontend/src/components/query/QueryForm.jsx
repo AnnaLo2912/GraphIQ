@@ -15,9 +15,9 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 export const MODES = [
-  { value: 'vector', label: 'Vector RAG', hint: 'Embedding similarity only (Phase 9)' },
-  { value: 'graph', label: 'GraphRAG', hint: 'Neo4j subgraph + grounded generation' },
-  { value: 'hybrid', label: 'Hybrid', hint: 'Merges vector hits + graph context (Phase 10)' },
+  { value: 'vector', label: 'Vector RAG', hint: 'Embedding similarity over your papers' },
+  { value: 'graph', label: 'GraphRAG', hint: 'Knowledge-graph traversal + grounded answer' },
+  { value: 'hybrid', label: 'Hybrid', hint: 'Vector search merged with graph context' },
 ]
 
 const EXAMPLES = [
