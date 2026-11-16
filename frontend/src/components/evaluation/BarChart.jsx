@@ -1,4 +1,4 @@
-// Hand-rolled SVG bar chart (no chart library needed for one comparison view).
+﻿// Hand-rolled SVG bar chart (no chart library needed for one comparison view).
 export default function BarChart({ items, valueFormat = (v) => String(v), title }) {
   const width = 560
   const barH = 26

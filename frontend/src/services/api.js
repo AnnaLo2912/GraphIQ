@@ -2,11 +2,6 @@
 //
 // In dev mode the Vite proxy forwards /api/* to http://localhost:8000, so the
 // browser only ever sees relative URLs (no CORS headaches).
-//
-// Endpoints beyond /health land in Phase 11 (routes) and Phase 13
-// (evaluation). Until then the backend answers 404, which we surface as an
-// `ApiNotReady` error so the UI can show a friendly "not available yet"
-// state instead of a scary failure.
 
 const BASE = '/api'
 
@@ -52,19 +47,14 @@ export const api = {
   upload: (path, formData) => request(path, { method: 'POST', body: formData }),
 }
 
-// --- Endpoint wrappers (contract for Phase 11 / 13) -------------------------
+// --- Endpoint wrappers -----------------------------------------------------
 //
-// GET  /health        -> { status, app, version, ollama_model, neo4j_connected, ... }
-// GET  /stats         -> { documents, chunks, entities, relationships, ... }
 // GET  /documents     -> { documents: [{ document_id, filename, pages, chunks }] }
 // POST /documents/upload   (multipart form: file) -> { document_id, filename }
 // POST /documents/ingest   -> { status, ingested, ... }
 // POST /query          -> { answer, sources, evidence, graph, stats }
 // GET  /graph          -> { nodes: [{id,label,type}], edges: [{source,target,relation}] }
-// GET  /evaluation/results -> { runs: [{mode, hit_at_k, recall, faithfulness, avg_latency_ms}] }
 
-export const health = () => api.get('/health')
-export const stats = () => api.get('/stats')
 export const listDocuments = () => api.get('/documents')
 export const uploadDocument = (file) => {
   const form = new FormData()
@@ -76,4 +66,19 @@ export const query = (question, mode, topK = 5) =>
   api.post('/query', { question, mode, top_k: topK })
 export const fetchGraph = (question) =>
   api.get(question ? `/graph?q=${encodeURIComponent(question)}` : '/graph')
+
+// Benchmark (Phase 14)
+// GET  /evaluation/questions -> { count, questions: [{ id, question, gold_entities, gold_terms }] }
+// GET  /evaluation/results   -> { available, runs: [...], per_question: [...] }
+// POST /evaluation/run       -> { state: 'running', done, total, ... }
+// GET  /evaluation/status    -> { state, running, done, total, current_mode, ... }
+export const evaluationQuestions = () => api.get('/evaluation/questions')
 export const evaluationResults = () => api.get('/evaluation/results')
+export const evaluationStatus = () => api.get('/evaluation/status')
+export const startEvaluation = ({ modes, questionIds, topK = 5, generate = true }) =>
+  api.post('/evaluation/run', {
+    modes,
+    question_ids: questionIds,
+    top_k: topK,
+    generate,
+  })

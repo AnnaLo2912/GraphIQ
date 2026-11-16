@@ -6,18 +6,20 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquareText,
+  Moon,
   Network,
+  Sun,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import StatusPill from './StatusPill.jsx'
+import useTheme from '@/hooks/useTheme.js'
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/documents', label: 'Documents', icon: FileText },
   { to: '/query', label: 'Ask', icon: MessageSquareText },
   { to: '/graph', label: 'Knowledge Graph', icon: Network },
-  { to: '/evaluation', label: 'Evaluation', icon: BarChart3 },
+  { to: '/benchmark', label: 'Benchmark', icon: BarChart3 },
 ]
 
 function NavLinks({ onNavigate, className }) {
@@ -50,6 +52,7 @@ function NavLinks({ onNavigate, className }) {
 // header with the live backend health badge. Pages render inside <main>.
 export default function AppShell({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { theme, toggle } = useTheme()
   const location = useLocation()
   const current = NAV_ITEMS.find(
     (i) => (i.end && location.pathname === i.to) || (!i.end && location.pathname.startsWith(i.to))
@@ -66,9 +69,6 @@ export default function AppShell({ children }) {
           <span className="text-sm font-semibold tracking-tight">GraphIQ</span>
         </div>
         <div className="flex-1 space-y-1 p-3">
-          <p className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Research
-          </p>
           <NavLinks className="space-y-1" />
         </div>
         <div className="border-t border-border p-4 text-[11px] leading-relaxed text-muted-foreground">
@@ -94,7 +94,19 @@ export default function AppShell({ children }) {
               {current?.label ?? 'GraphIQ'}
             </h1>
           </div>
-          <StatusPill />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={toggle}
+              aria-label={
+                theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+              }
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            >
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+          </div>
         </header>
 
         {/* Mobile nav */}
