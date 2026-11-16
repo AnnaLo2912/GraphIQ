@@ -27,7 +27,14 @@ class Settings:
     """Typed accessor for configuration values read from the environment."""
 
     def __init__(self) -> None:
-        # Ollama / local LLM
+        # Groq (hosted LLM) — preferred for answer generation when a key is set.
+        self.groq_api_key: str = _get("GROQ_API_KEY", "")
+        self.groq_model: str = _get("GROQ_MODEL", "openai/gpt-oss-120b")
+        self.groq_base_url: str = _get(
+            "GROQ_BASE_URL", "https://api.groq.com/openai/v1"
+        )
+
+        # Ollama / local LLM (fallback when GROQ_API_KEY is unset)
         self.ollama_base_url: str = _get("OLLAMA_BASE_URL", "http://localhost:11434")
         self.ollama_model: str = _get("OLLAMA_MODEL", "gemma3:4b")
 

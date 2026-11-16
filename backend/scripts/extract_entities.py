@@ -34,8 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config.settings import settings  # noqa: E402
 from app.ingestion.models import Chunk  # noqa: E402
+from app.llm import LLMError, get_llm, llm_provider_name  # noqa: E402
 from app.llm.extraction import extract_from_text  # noqa: E402
-from app.llm.ollama_client import OllamaClient, OllamaError  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CHUNKS_DIR = PROJECT_ROOT / "data" / "processed" / "chunks"
@@ -129,7 +129,7 @@ async def run(limit: int, force: bool, only_doc: str | None) -> None:
         print("Nothing to do — all selected chunks are already extracted.")
         return
 
-    client = OllamaClient()
+    client = get_llm()
     ok = failed = 0
     failed_ids: list[str] = []
     dirty: set[str] = set()
@@ -144,8 +144,8 @@ async def run(limit: int, force: bool, only_doc: str | None) -> None:
                     _record_for(chunk, entities, relationships)
                 )
                 dirty.add(chunk.document_id)
-            except OllamaError as exc:
-                print(f"  [!] Ollama error on chunk {chunk.chunk_id}: {exc}")
+            except LLMError as exc:
+                print(f"  [!] LLM error on chunk {chunk.chunk_id}: {exc}")
                 failed += 1
                 failed_ids.append(chunk.chunk_id)
                 # Failed chunks are NOT recorded, so resume retries them later.
@@ -175,12 +175,16 @@ async def run(limit: int, force: bool, only_doc: str | None) -> None:
 
 
 async def _llm_ready() -> bool:
-    client = OllamaClient()
+    client = get_llm()
     if not await client.health():
-        print(f"[!] Ollama/model not available at {settings.ollama_base_url} "
-              f"({settings.ollama_model}). Start Ollama and pull the model.")
+        if llm_provider_name() == "groq":
+            print(f"[!] Groq not available: check GROQ_API_KEY / GROQ_MODEL "
+                  f"in backend/.env (model: {client.model}).")
+        else:
+            print(f"[!] Ollama/model not available at {settings.ollama_base_url} "
+                  f"({settings.ollama_model}). Start Ollama and pull the model.")
         return False
-    print(f"Ollama OK ({settings.ollama_model})")
+    print(f"LLM OK ({llm_provider_name()}: {client.model})")
     return True
 
 

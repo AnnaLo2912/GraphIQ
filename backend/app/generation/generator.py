@@ -1,9 +1,10 @@
 """Phase 7 — GraphRAG generation.
 
 Takes a ``GraphRetrievalResult`` (subgraph + evidence chunks from Phase 6),
-formats a grounded prompt (``prompt.py``), and asks the local Ollama model for
-an answer. Every answer carries the evidence it was built from so the API and
-frontend can show sources, pages, and graph context.
+formats a grounded prompt (``prompt.py``), and asks the configured LLM
+(Groq when ``GROQ_API_KEY`` is set, otherwise local Ollama) for an answer.
+Every answer carries the evidence it was built from so the API and frontend
+can show sources, pages, and graph context.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..ingestion.chunk_store import ChunkStore
-from ..llm.ollama_client import OllamaClient, OllamaError
+from ..llm import LLMError, get_llm
 from ..retrieval.models import ChunkEvidence, GraphRetrievalResult, GraphTriple
 from .prompt import build_generation_prompt
 
@@ -61,7 +62,7 @@ def _resolve_texts(
 async def generate_answer(
     retrieval: GraphRetrievalResult,
     *,
-    llm: OllamaClient | None = None,
+    llm=None,
     chunk_store: ChunkStore | None = None,
     num_predict: int = 512,
 ) -> GenerationResult:
@@ -90,18 +91,18 @@ async def generate_answer(
         question, retrieval.edges, retrieval.evidence, texts
     )
 
-    client = llm or OllamaClient()
+    client = llm or get_llm()
     result.model = client.model
     started = time.perf_counter()
     try:
         answer = await client.generate(
             user_prompt, system=system_prompt, num_predict=num_predict
         )
-    except OllamaError as exc:
+    except LLMError as exc:
         logger.error("Generation failed: %s", exc)
         result.error = str(exc)
         result.answer = (
-            "The local LLM (Ollama) could not be reached, so no answer was "
+            "The language model could not be reached, so no answer was "
             f"generated. Retrieval still found {len(retrieval.evidence)} "
             "evidence chunks and "
             f"{len(retrieval.edges)} relationships."

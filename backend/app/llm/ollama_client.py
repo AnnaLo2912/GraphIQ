@@ -13,11 +13,12 @@ from typing import Any
 import httpx
 
 from ..config.settings import settings
+from .base import LLMError
 
 logger = logging.getLogger("graphiq.llm")
 
 
-class OllamaError(RuntimeError):
+class OllamaError(LLMError):
     """Raised when the Ollama server is unreachable or returns an error."""
 
 
