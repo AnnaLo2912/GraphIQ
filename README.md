@@ -1,4 +1,4 @@
-# GraphIQ
+﻿# GraphIQ
 
 **Graph-Based Retrieval and Intelligence for Research**
 
@@ -6,7 +6,7 @@ GraphIQ is an educational GraphRAG-based research-paper assistant. It helps you
 understand and query a collection of research papers using **Traditional RAG,
 Knowledge Graphs, GraphRAG, and Hybrid Retrieval**, and benchmarks these
 approaches against one another to investigate **when GraphRAG performs better
-than traditional RAG — and when it does not.**
+than traditional RAG â€” and when it does not.**
 
 > This project is built **phase by phase** for a university seminar on
 > *Knowledge Graph Enhanced LLMs (GraphRAG)*. Every phase teaches a concept,
@@ -16,22 +16,23 @@ than traditional RAG — and when it does not.**
 
 ## Status
 
-**All phases (0–13) — complete.**
+**All phases (0â€“13) â€” complete.**
 
 - Phase 0: separated frontend/backend scaffold + config.
-- Phase 1: knowledge-graph fundamentals in Neo4j (AuraDB) — schema, traversal, multi-hop queries.
+- Phase 1: knowledge-graph fundamentals in Neo4j (AuraDB) â€” schema, traversal, multi-hop queries.
 - Phase 2: PDF text extraction with page-level provenance (PyMuPDF).
-- Phase 3: word-based chunking with overlap → `data/processed/chunks/` (566 chunks).
-- Phase 4: entity + relationship extraction from chunks via local Gemma 3 4B → `data/processed/extractions/`.
+- Phase 3: word-based chunking with overlap â†’ `data/processed/chunks/` (566 chunks).
+- Phase 4: entity + relationship extraction from chunks via local Gemma 3 4B â†’ `data/processed/extractions/`.
 - Phase 5: write extracted entities/relationships into Neo4j (AuraDB) as a Document/Chunk/Entity graph.
-- Phase 6: graph retrieval — match a question to entities, expand the subgraph, return grounded evidence chunks.
-- Phase 7: grounded GraphRAG generation with `[Chunk …]` citations (Ollama gemma3:4b).
-- Phase 8: sentence-transformers embeddings → Chroma index over all 566 chunks.
+- Phase 6: graph retrieval â€” match a question to entities, expand the subgraph, return grounded evidence chunks.
+- Phase 7: grounded GraphRAG generation with `[Chunk â€¦]` citations (Ollama gemma3:4b).
+- Phase 8: sentence-transformers embeddings â†’ Chroma index over all 566 chunks.
 - Phase 9: traditional vector RAG retrieval over the Chroma index.
 - Phase 10: hybrid retrieval merging graph evidence with vector hits.
-- Phase 11: FastAPI routes — health, stats, documents (upload/ingest), query (3 modes), graph export.
-- Phase 12: complete React frontend — Dashboard, Documents, Query, Knowledge Graph, Evaluation.
+- Phase 11: FastAPI routes â€” health, stats, documents (upload/ingest), query (3 modes), graph export.
+- Phase 12: complete React frontend â€” Dashboard, Documents, Query, Knowledge Graph, Evaluation.
 - Phase 13: evaluation benchmark — gold question set, Hit@k / recall / faithfulness / latency per mode, results API.
+- Phase 14: interactive Benchmark page — mode toggle, question picker, live run with progress, and a scored comparison report (adds Precision@k and MRR; gold set extended to 12 questions).
 
 Run the benchmark locally:
 
@@ -41,8 +42,15 @@ python -m scripts.run_evaluation        # full run (writes data/processed/evalua
 pytest tests -m evaluation              # same benchmark as a test
 ```
 
-Results render on the Evaluation page via `GET /api/evaluation/results`.
-No numbers are fabricated — only real measurements are reported.
+Or open the **Benchmark page** in the app (`/benchmark`): toggle the retrieval
+modes (vector / graph / hybrid), select any subset of the gold questions, and
+run — the page streams progress and then renders the scored comparison
+report (Hit@k, Recall, Precision@k, MRR, Faithfulness, latency, per-question
+breakdown, and side-by-side answers).
+
+Results are written to `data/processed/evaluation/results.json` and served by
+`GET /api/evaluation/results`. No numbers are fabricated — only real
+measurements are reported.
 
 ---
 
@@ -70,21 +78,21 @@ where each approach performs best.
 
 ```
                     GraphIQ
-                       │
-          ┌────────────┴────────────┐
-          │                         │
+                       â”‚
+          â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+          â”‚                         â”‚
       FRONTEND                  BACKEND
      React/Vite                FastAPI/Python
-          │                         │
-          │          API            │
-          └─────────────────────────┘
-                                    │
-                       ┌────────────┼────────────┐
-                       │            │            │
+          â”‚                         â”‚
+          â”‚          API            â”‚
+          â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+                                    â”‚
+                       â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+                       â”‚            â”‚            â”‚
                       Chroma       Neo4j       Gemma 3 4B
-                       │            │            │
-                       └────────────┼────────────┘
-                                    │
+                       â”‚            â”‚            â”‚
+                       â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+                                    â”‚
                               Research Data
 ```
 
@@ -98,18 +106,17 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 
 ## Features
 
-- [x] **Upload research papers (PDF)** — files placed in `data/raw/`
-- [x] **Extract text with page-level provenance** — PyMuPDF → `data/processed/extracted_text/`
-- [x] **Chunk documents** — word-based chunks with overlap → `data/processed/chunks/`
-- [x] **Extract entities & relationships** — local Gemma 3 4B → `data/processed/extractions/`
-- [x] **Build knowledge graph in Neo4j** — Document/Chunk/Entity graph from extractions
-- [x] **Graph retrieval** — match question to entities, expand subgraph, return evidence
-- [x] **Embed chunks → Chroma vector index** — sentence-transformers + Chroma (566 chunks)
-- [x] **Query modes: Traditional RAG, GraphRAG, Hybrid RAG** — `POST /api/query`
-- [x] **Grounded answers with sources / pages / evidence / graph context** — cited `[Chunk …]` answers
-- [x] **Interactive knowledge-graph visualization (React Flow)** — focused + full-graph export
-- [x] **A "how was this answer generated?" explanation panel** — query stats + transparency panel
-- [x] **Benchmarking module comparing the retrieval approaches** — gold set, Hit@k/recall/faithfulness/latency
+- [x] **Upload research papers (PDF)** â€” files placed in `data/raw/`
+- [x] **Extract text with page-level provenance** â€” PyMuPDF â†’ `data/processed/extracted_text/`
+- [x] **Chunk documents** â€” word-based chunks with overlap â†’ `data/processed/chunks/`
+- [x] **Extract entities & relationships** â€” local Gemma 3 4B â†’ `data/processed/extractions/`
+- [x] **Build knowledge graph in Neo4j** â€” Document/Chunk/Entity graph from extractions
+- [x] **Graph retrieval** â€” match question to entities, expand subgraph, return evidence
+- [x] **Embed chunks â†’ Chroma vector index** â€” sentence-transformers + Chroma (566 chunks)
+- [x] **Query modes: Traditional RAG, GraphRAG, Hybrid RAG** â€” `POST /api/query`
+- [x] **Grounded answers with sources / pages / evidence / graph context** â€” cited `[Chunk â€¦]` answers
+- [x] **Interactive knowledge-graph visualization (React Flow)** â€” focused + full-graph export
+- [x] **Benchmarking module comparing the retrieval approaches** â€” gold set, Hit@k/recall/faithfulness/latency
 
 ---
 
@@ -117,7 +124,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 
 | Layer        | Technology                                              |
 |--------------|---------------------------------------------------------|
-| LLM          | Ollama + **Gemma 3 4B** (local inference)                 |
+| LLM          | **Groq** (`GROQ_API_KEY`, hosted) with local Ollama fallback   |
 | Backend      | Python 3.12, FastAPI, Pydantic, python-dotenv           |
 | PDF          | PyMuPDF                                                 |
 | Embeddings   | sentence-transformers                                   |
@@ -131,43 +138,43 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full detail.
 
 ```
 GraphIQ/
-├── backend/            # FastAPI + all Python / AI / data processing
-│   ├── app/            #   application package
-│   │   ├── api/
-│   │   ├── ingestion/
-│   │   ├── graph/
-│   │   ├── llm/
-│   │   ├── embeddings/
-│   │   ├── retrieval/
-│   │   ├── evaluation/
-│   │   ├── config/
-│   │   └── main.py
-│   ├── tests/
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/           # Separate React/Vite application
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── hooks/
-│   │   ├── lib/
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── index.css
-│   ├── public/
-│   ├── package.json
-│   └── vite.config.js
-├── data/               # research data (at root, separate from code)
-│   ├── raw/
-│   └── processed/
-│       ├── extracted_text/
-│       └── chunks/
-├── docs/               # learning & project documentation
-├── scripts/
-├── notebooks/experiments/
-├── .gitignore
-└── README.md
+â”œâ”€â”€ backend/            # FastAPI + all Python / AI / data processing
+â”‚   â”œâ”€â”€ app/            #   application package
+â”‚   â”‚   â”œâ”€â”€ api/
+â”‚   â”‚   â”œâ”€â”€ ingestion/
+â”‚   â”‚   â”œâ”€â”€ graph/
+â”‚   â”‚   â”œâ”€â”€ llm/
+â”‚   â”‚   â”œâ”€â”€ embeddings/
+â”‚   â”‚   â”œâ”€â”€ retrieval/
+â”‚   â”‚   â”œâ”€â”€ evaluation/
+â”‚   â”‚   â”œâ”€â”€ config/
+â”‚   â”‚   â””â”€â”€ main.py
+â”‚   â”œâ”€â”€ tests/
+â”‚   â”œâ”€â”€ requirements.txt
+â”‚   â””â”€â”€ .env.example
+â”œâ”€â”€ frontend/           # Separate React/Vite application
+â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”œâ”€â”€ components/
+â”‚   â”‚   â”œâ”€â”€ pages/
+â”‚   â”‚   â”œâ”€â”€ services/
+â”‚   â”‚   â”œâ”€â”€ hooks/
+â”‚   â”‚   â”œâ”€â”€ lib/
+â”‚   â”‚   â”œâ”€â”€ App.jsx
+â”‚   â”‚   â”œâ”€â”€ main.jsx
+â”‚   â”‚   â””â”€â”€ index.css
+â”‚   â”œâ”€â”€ public/
+â”‚   â”œâ”€â”€ package.json
+â”‚   â””â”€â”€ vite.config.js
+â”œâ”€â”€ data/               # research data (at root, separate from code)
+â”‚   â”œâ”€â”€ raw/
+â”‚   â””â”€â”€ processed/
+â”‚       â”œâ”€â”€ extracted_text/
+â”‚       â””â”€â”€ chunks/
+â”œâ”€â”€ docs/               # learning & project documentation
+â”œâ”€â”€ scripts/
+â”œâ”€â”€ notebooks/experiments/
+â”œâ”€â”€ .gitignore
+â””â”€â”€ README.md
 ```
 
 ---
@@ -178,12 +185,18 @@ GraphIQ/
 
 - Python 3.12
 - Node.js (>= 18)
-- [Ollama](https://ollama.com) with `gemma3:4b`
+- A [Groq](https://console.groq.com) API key (`GROQ_API_KEY`) â€” or
+  [Ollama](https://ollama.com) with `gemma3:4b` as a local fallback
 - [Neo4j](https://neo4j.com) running locally (Desktop or community)
 
-### 1. Ollama / Gemma
+### 1. LLM (Groq, or Ollama as fallback)
 
 ```bash
+# Preferred: hosted Groq â€” paste your key into backend/.env
+#   GROQ_API_KEY=...
+#   GROQ_MODEL=openai/gpt-oss-120b
+
+# Fallback: local Ollama (used automatically when GROQ_API_KEY is unset)
 ollama pull gemma3:4b
 ollama run gemma3:4b   # quick sanity check
 ```
@@ -233,46 +246,48 @@ python -m scripts.build_knowledge_graph  # write entities/relationships to Neo4j
 
 ## Usage
 
-With Ollama running, Neo4j reachable (`backend/.env`), and the vector index
+With the LLM reachable (Groq key or Ollama running), Neo4j reachable
+(`backend/.env`), and the vector index
 built (`python -m scripts.build_vector_index`):
 
 ```bash
-# terminal 1 — backend (Windows: bind 127.0.0.1 if port 8000 is busy)
+# terminal 1 â€” backend (Windows: bind 127.0.0.1 if port 8000 is busy)
 cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# terminal 2 — frontend
+# terminal 2 â€” frontend
 cd frontend && npm run dev
 ```
 
 Open <http://localhost:5173>:
 
-- **Documents** — see the corpus, upload a PDF, run the ingestion pipeline.
-- **Query** — ask a question in vector / graph / hybrid mode; the answer comes
+- **Documents** â€” see the corpus, upload a PDF, run the ingestion pipeline.
+- **Ask** â€” ask a question in vector / graph / hybrid mode; the answer comes
   back grounded with citations, evidence, and the retrieved subgraph.
-- **Knowledge Graph** — explore the full graph or focus it on a question.
-- **Evaluation** — benchmark results table + charts.
+- **Knowledge Graph** â€” explore the full graph or focus it on a question.
 
 One-off CLI equivalents live in `backend/scripts/` (`ask.py`, `query_vector.py`,
-`query_hybrid.py`, `run_evaluation.py`, …).
+`query_hybrid.py`, `run_evaluation.py`, â€¦).
 
 ---
 
 ## Evaluation / Benchmarking
 
 The evaluation module compares **Traditional RAG vs GraphRAG vs Hybrid RAG**
-over the same documents, questions, LLM, and procedure. Results are shown as
-tables and charts on the Evaluation page. No results are fabricated — only real
-measurements are reported.
+over the same documents, questions, LLM, and procedure. It runs from the CLI
+(`scripts/run_evaluation.py`), as a pytest marker, and interactively from the
+**Benchmark page** (`/benchmark`) — pick modes + questions, run live, and read
+the scored report. No results are fabricated — only real measurements are
+reported.
 
 ```bash
 cd backend
-python -m scripts.run_evaluation                # full benchmark (Neo4j+Chroma+Ollama)
+python -m scripts.run_evaluation                # full benchmark (Neo4j+Chroma+LLM)
 python -m scripts.run_evaluation --skip-generation   # retrieval metrics only (fast)
 pytest tests -m evaluation                      # live benchmark as a test
 ```
 
-Metrics (see `backend/app/evaluation/metrics.py`): **Hit@k**, **Recall**,
-**Faithfulness**, and **avg latency** per mode over the 6-question gold set in
+Metrics (see `backend/app/evaluation/metrics.py`): **Hit@k**, **Recall**, **Precision@k**, **MRR**,
+**Faithfulness**, and **avg latency** per mode over the 12-question gold set in
 `backend/app/evaluation/questions.py`. Results are written to
 `data/processed/evaluation/results.json` and served by
 `GET /api/evaluation/results`.
@@ -281,10 +296,10 @@ Metrics (see `backend/app/evaluation/metrics.py`): **Hit@k**, **Recall**,
 
 ## Documentation
 
-- [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) — concept-by-concept learning
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system architecture
-- [`docs/API.md`](docs/API.md) — API reference
-- [`docs/LITERATURE_REVIEW.md`](docs/LITERATURE_REVIEW.md) — research-paper literature
+- [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) â€” concept-by-concept learning
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) â€” system architecture
+- [`docs/API.md`](docs/API.md) â€” API reference
+- [`docs/LITERATURE_REVIEW.md`](docs/LITERATURE_REVIEW.md) â€” research-paper literature
 
 ---
 

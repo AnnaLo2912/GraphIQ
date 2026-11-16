@@ -42,5 +42,8 @@ Thumbs.db
 .agents/
 skills-lock.json
 
+# --- Seminar reports (Word docs, local only) ---
+*.docx
+
 # --- Misc ---
 *.tmp
