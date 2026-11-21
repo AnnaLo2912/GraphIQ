@@ -34,14 +34,14 @@ from ..embeddings.vector_store import VectorIndex
 from ..evaluation import load_results, run_benchmark
 from ..evaluation.questions import get_questions
 from ..generation import generate_answer
-from ..graph.export import export_graph, focused_graph, graph_stats
+from ..graph.export import export_graph, focused_graph, graph_stats, sample_graph
 from ..graph.service import build_client
 from ..ingestion.chunk_store import ChunkStore
 from ..ingestion.corpus import list_corpus, run_pipeline, save_upload
 from ..llm import get_llm, llm_provider_name
 from ..retrieval.graph_retriever import retrieve_graph
 from ..retrieval.hybrid_retriever import retrieve_hybrid
-from ..retrieval.models import GraphRetrievalResult
+from ..retrieval.models import ChunkEvidence, GraphRetrievalResult
 from ..retrieval.vector_retriever import VectorHit, retrieve_vector
 from .schemas import EvaluationRunRequest, IngestRequest, QueryRequest
 
@@ -224,6 +224,52 @@ async def api_ingest(payload: IngestRequest | None = None) -> dict[str, Any]:
     return result
 
 
+def _is_corpus_wide_summary(q: str) -> bool:
+    """Check if question asks for an overview or summary of all/every paper in the corpus."""
+    patterns = [
+        r"\bevery\s+(?:research\s+)?paper\b",
+        r"\beach\s+(?:research\s+)?paper\b",
+        r"\ball\s+(?:the\s+)?(?:research\s+)?papers\b",
+        r"\bwhat\s+all\s+each\s+paper\b",
+        r"\bsummarize\s+(?:all|the|every)\s+paper",
+        r"\boverview\s+of\s+(?:all|each|every)\s+paper",
+        r"\bexplain\s+what\s+(?:all\s+)?each\s+paper\b",
+        r"\bexplain\s+the\s+work\s+done\s+in\s+every\b",
+    ]
+    import re
+    return any(re.search(p, q.lower()) for p in patterns)
+
+
+def _corpus_overview_evidence() -> tuple[list[ChunkEvidence], list[VectorHit]]:
+    """Pull opening abstract/introduction chunks from every ingested paper in the corpus."""
+    docs = list_corpus()
+    store = get_chunk_store()
+    evidence: list[ChunkEvidence] = []
+    vector_hits: list[VectorHit] = []
+
+    for d in docs:
+        c = store.resolve(f"{d.document_id}-00001") or store.resolve(f"{d.document_id}-00000")
+        if c:
+            evidence.append(
+                ChunkEvidence(
+                    chunk_id=c.chunk_id,
+                    page_number=c.page_number,
+                    filename=d.filename,
+                    entities=[],
+                )
+            )
+            vector_hits.append(
+                VectorHit(
+                    chunk_id=c.chunk_id,
+                    score=1.0,
+                    text=c.text,
+                    page_number=c.page_number,
+                    filename=d.filename,
+                )
+            )
+    return evidence, vector_hits
+
+
 @api_router.post("/query")
 async def api_query(payload: QueryRequest) -> dict[str, Any]:
     """Answer a question with the selected retrieval mode (grounded + cited)."""
@@ -239,25 +285,32 @@ async def api_query(payload: QueryRequest) -> dict[str, Any]:
     vector_hits: list[VectorHit] = []
 
     started = time.perf_counter()
-    try:
-        if mode == "vector":
-            result = retrieve_vector(question, index=get_vector_index(), top_k=top_k)
-            vector_hits = result.hits
-            retrieval = result.as_graph_result()
-        else:
-            client = await _open_graph_client()
-            if mode == "graph":
-                retrieval = await retrieve_graph(client, question, hops=hops)
-            else:  # hybrid
-                hybrid = await retrieve_hybrid(
-                    question, client=client, hops=hops, top_k=top_k
-                )
-                # Keep vector hits (for scores/text) alongside the merged result.
-                vector_hits = hybrid.vector.hits
-                retrieval = hybrid.as_graph_result()
-    finally:
-        if client is not None:
-            await client.close()
+    if _is_corpus_wide_summary(question):
+        # Special handling: user is asking for an overview of all papers in the corpus.
+        # Fetch the opening abstract/introduction chunk of every ingested paper.
+        ov_evidence, ov_hits = _corpus_overview_evidence()
+        retrieval = GraphRetrievalResult(query=question, evidence=ov_evidence)
+        vector_hits = ov_hits
+    else:
+        try:
+            if mode == "vector":
+                result = retrieve_vector(question, index=get_vector_index(), top_k=top_k)
+                vector_hits = result.hits
+                retrieval = result.as_graph_result()
+            else:
+                client = await _open_graph_client()
+                if mode == "graph":
+                    retrieval = await retrieve_graph(client, question, hops=hops)
+                else:  # hybrid
+                    hybrid = await retrieve_hybrid(
+                        question, client=client, hops=hops, top_k=top_k
+                    )
+                    # Keep vector hits (for scores/text) alongside the merged result.
+                    vector_hits = hybrid.vector.hits
+                    retrieval = hybrid.as_graph_result()
+        finally:
+            if client is not None:
+                await client.close()
     retrieval_ms = (time.perf_counter() - started) * 1000.0
 
     # Cap what goes to the model + the UI: top_k evidence chunks and at most
@@ -308,16 +361,24 @@ async def api_query(payload: QueryRequest) -> dict[str, Any]:
 
 
 @api_router.get("/graph")
-async def api_graph(q: str | None = None, limit: int = 1500) -> dict[str, Any]:
-    """Export the knowledge graph for React Flow.
+async def api_graph(
+    q: str | None = None,
+    limit: int = 25,
+    sample: bool = True,
+) -> dict[str, Any]:
+    """Export the knowledge graph for visualization.
 
-    ``?q=...`` focuses the export on one question's neighbourhood; without a
-    question the whole graph is returned (capped at ``limit`` nodes).
+    - ``?q=...`` focuses the export on one question's neighbourhood (subgraph).
+    - If ``sample=true`` (default) and no ``q`` is passed, returns a clean 25-relation
+      connected subgraph like Neo4j's `RETURN p LIMIT 25`.
+    - If ``sample=false``, exports up to ``limit`` nodes across the whole database.
     """
     client = await _open_graph_client()
     try:
         if q and q.strip():
             return await focused_graph(client, q.strip())
+        if sample:
+            return await sample_graph(client, limit=max(10, min(limit, 100)))
         return await export_graph(client, node_limit=max(50, min(limit, 5000)))
     finally:
         await client.close()

@@ -64,8 +64,13 @@ export const uploadDocument = (file) => {
 export const ingestDocuments = () => api.post('/documents/ingest', {})
 export const query = (question, mode, topK = 5) =>
   api.post('/query', { question, mode, top_k: topK })
-export const fetchGraph = (question) =>
-  api.get(question ? `/graph?q=${encodeURIComponent(question)}` : '/graph')
+export const fetchGraph = (question, sample = true) => {
+  const params = new URLSearchParams()
+  if (question) params.set('q', question)
+  if (!question && !sample) params.set('sample', 'false')
+  const qs = params.toString()
+  return api.get(qs ? `/graph?${qs}` : '/graph')
+}
 
 // Benchmark (Phase 14)
 // GET  /evaluation/questions -> { count, questions: [{ id, question, gold_entities, gold_terms }] }

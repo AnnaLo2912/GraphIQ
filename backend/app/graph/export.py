@@ -97,6 +97,70 @@ RETURN elementId(c) AS source_eid, elementId(e) AS target_eid, '{MENTIONS}' AS r
 """.format(CHUNK=schema.CHUNK, ENTITY=schema.ENTITY, MENTIONS=schema.MENTIONS)
 
 
+# Sample of 25 connected relationships for clean default visualization (Neo4j Bloom style)
+CYPHER_SAMPLE_CONNECTED = """
+MATCH (a)-[r]->(b)
+WHERE NOT type(r) = '{HAS_CHUNK}'
+RETURN elementId(a) AS s_id,
+       coalesce(a.name, a.filename, a.chunk_id, elementId(a)) AS s_label,
+       labels(a)[0] AS s_type,
+       properties(a) AS s_props,
+       elementId(b) AS t_id,
+       coalesce(b.name, b.filename, b.chunk_id, elementId(b)) AS t_label,
+       labels(b)[0] AS t_type,
+       properties(b) AS t_props,
+       type(r) AS relation
+LIMIT $limit
+""".format(HAS_CHUNK=schema.HAS_CHUNK)
+
+
+async def sample_graph(client, limit: int = 25) -> dict[str, Any]:
+    """Return a clean sample of ~25 connected nodes and their relationships,
+    matching the Neo4j query browser experience (MATCH p=()-[]->() RETURN p LIMIT 25).
+    """
+    rows = await client.run_query(CYPHER_SAMPLE_CONNECTED, {"limit": int(limit)})
+    node_map = {}
+    edges = []
+    seen_edges = set()
+
+    for row in rows:
+        s_id = row.get("s_id")
+        t_id = row.get("t_id")
+        if s_id and s_id not in node_map:
+            node_map[s_id] = {
+                "id": s_id,
+                "label": row.get("s_label"),
+                "type": row.get("s_type"),
+                "properties": row.get("s_props", {}),
+            }
+        if t_id and t_id not in node_map:
+            node_map[t_id] = {
+                "id": t_id,
+                "label": row.get("t_label"),
+                "type": row.get("t_type"),
+                "properties": row.get("t_props", {}),
+            }
+        rel = row.get("relation")
+        key = (s_id, t_id, rel)
+        if key not in seen_edges and s_id and t_id:
+            seen_edges.add(key)
+            edges.append({
+                "source": s_id,
+                "target": t_id,
+                "relation": rel,
+            })
+
+    nodes = list(node_map.values())
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "node_count": len(nodes),
+        "edge_count": len(edges),
+        "focused": False,
+        "sample": True,
+    }
+
+
 async def graph_stats(client) -> dict[str, Any]:
     """Aggregate counts for the Dashboard stat cards."""
     label_rows = await client.run_query(CYPHER_LABEL_COUNTS)

@@ -132,7 +132,9 @@ export default function ResultView({ result }) {
                 </ul>
               )}
               <Button variant="ghost" size="sm" className="w-full" asChild>
-                <Link to="/graph">Open in Knowledge Graph →</Link>
+                <Link to={`/graph?q=${encodeURIComponent(result.question || '')}`}>
+                  View Subgraph in Knowledge Graph →
+                </Link>
               </Button>
             </div>
           )}

@@ -1,128 +1,221 @@
-import { Handle, Position } from '@xyflow/react'
-import { Background, Controls, MiniMap, ReactFlow } from '@xyflow/react'
+import { useMemo, useState, useCallback } from 'react'
+import {
+  Background,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  MarkerType,
+} from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import Neo4jCircleNode from './Neo4jCircleNode.jsx'
 
-const TYPE_STYLES = {
-  Document: 'border-sky-500/60 bg-sky-500/10 text-sky-200',
-  Chunk: 'border-amber-500/60 bg-amber-500/10 text-amber-200',
-  Entity: 'border-emerald-500/60 bg-emerald-500/10 text-emerald-200',
-}
+const NODE_TYPES = { neo4jNode: Neo4jCircleNode }
+
 const MINIMAP_COLORS = {
-  Document: '#38bdf8',
-  Chunk: '#fbbf24',
-  Entity: '#34d399',
-}
-const FALLBACK = 'border-violet-500/60 bg-violet-500/10 text-violet-200'
-
-function GraphNode({ data }) {
-  const type = data.type ?? 'Entity'
-  return (
-    <div
-      className={`rounded-lg border px-3 py-2 shadow-sm backdrop-blur-sm ${TYPE_STYLES[type] ?? FALLBACK}`}
-      title={`${type}: ${data.label}`}
-    >
-      <Handle type="target" position={Position.Left} className="!size-1.5 !bg-border" />
-      <p className="max-w-40 truncate text-xs font-semibold">{data.label}</p>
-      <p className="text-[10px] uppercase tracking-wider opacity-60">{type}</p>
-      <Handle type="source" position={Position.Right} className="!size-1.5 !bg-border" />
-    </div>
-  )
+  Document: '#4DD0E1',
+  Chunk: '#E066A6',
+  Entity: '#F5A384',
 }
 
-const NODE_TYPES = { graphNode: GraphNode }
-
-// Converts the /api/graph payload into React Flow nodes/edges.
-// Nodes are grouped into zones by type (Document | Chunk | Entity), left to
-// right. Each zone is packed into a grid so hundreds of nodes keep a sane
-// aspect ratio instead of forming one endless vertical line.
-const COLUMN_ORDER = ['Document', 'Chunk', 'Entity']
-const CELL_W = 220
-const CELL_H = 76
-const ZONE_GAP = 140
-
-export function toFlowData(graph) {
+// Compute organic radial/force layout around central hubs (like Neo4j Bloom)
+export function toNeo4jLayout(graph) {
   const rawNodes = graph?.nodes ?? []
   const rawEdges = graph?.edges ?? []
 
-  const nodes = rawNodes.map((n) => ({ ...n, ref: n.label ?? n.id }))
-  const lookup = new Map()
-  for (const n of nodes) {
-    lookup.set(String(n.id), n)
-    if (n.label) lookup.set(String(n.label), n)
-  }
+  if (rawNodes.length === 0) return { nodes: [], edges: [] }
 
-  const zones = COLUMN_ORDER.map(() => [])
-  for (const n of nodes) {
-    const type = COLUMN_ORDER.includes(n.type) ? n.type : 'Entity'
-    zones[COLUMN_ORDER.indexOf(type)].push(n)
-  }
+  const nodeMap = new Map()
+  rawNodes.forEach((n) => nodeMap.set(String(n.id), n))
 
-  const flowNodes = []
-  let zoneX = 0
-  zones.forEach((zone) => {
-    if (zone.length === 0) return
-    // Choose grid width so the zone block is roughly square in pixels.
-    const cols = Math.max(1, Math.round(Math.sqrt((zone.length * CELL_H) / CELL_W)))
-    zone.forEach((n, i) => {
-      flowNodes.push({
-        id: String(n.id),
-        type: 'graphNode',
-        position: {
-          x: zoneX + (i % cols) * CELL_W,
-          y: Math.floor(i / cols) * CELL_H,
-        },
-        data: { label: n.label ?? String(n.id), type: n.type },
-      })
-    })
-    zoneX += cols * CELL_W + ZONE_GAP
+  // Determine adjacency / degree to identify hubs
+  const degree = new Map()
+  rawNodes.forEach((n) => degree.set(String(n.id), 0))
+  rawEdges.forEach((e) => {
+    const s = String(e.source)
+    const t = String(e.target)
+    if (degree.has(s)) degree.set(s, degree.get(s) + 1)
+    if (degree.has(t)) degree.set(t, degree.get(t) + 1)
   })
 
+  // Identify hubs (nodes with highest degree, e.g. chunks or central entities)
+  const sortedByDegree = [...rawNodes].sort(
+    (a, b) => (degree.get(String(b.id)) || 0) - (degree.get(String(a.id)) || 0)
+  )
+
+  const placed = new Map()
+  const flowNodes = []
+
+  // If small graph (<= 35 nodes, default 25 sample), place central hubs and orbit satellites
+  const hubCount = Math.min(3, Math.max(1, Math.floor(rawNodes.length / 8)))
+  const hubs = sortedByDegree.slice(0, hubCount)
+  const hubIds = new Set(hubs.map((h) => String(h.id)))
+
+  // Place hubs in a gentle horizontal or triangular arrangement
+  hubs.forEach((hub, idx) => {
+    const hubX = (idx - (hubCount - 1) / 2) * 550
+    const hubY = 0
+    placed.set(String(hub.id), { x: hubX, y: hubY })
+  })
+
+  // Place satellites orbiting around their nearest connected hub
+  const satellites = rawNodes.filter((n) => !hubIds.has(String(n.id)))
+  
+  // Group satellites by their connected hub
+  const hubClusters = new Map()
+  hubs.forEach((h) => hubClusters.set(String(h.id), []))
+
+  satellites.forEach((sat) => {
+    const satId = String(sat.id)
+    // Find connected hub
+    let bestHub = hubs[0]
+    for (const e of rawEdges) {
+      if (String(e.source) === satId && hubIds.has(String(e.target))) {
+        bestHub = nodeMap.get(String(e.target))
+        break
+      }
+      if (String(e.target) === satId && hubIds.has(String(e.source))) {
+        bestHub = nodeMap.get(String(e.source))
+        break
+      }
+    }
+    const cluster = hubClusters.get(String(bestHub.id)) || hubClusters.get(String(hubs[0].id))
+    cluster.push(sat)
+  })
+
+  // Orbit satellites around their hub
+  hubClusters.forEach((cluster, hId) => {
+    const hubPos = placed.get(hId) || { x: 0, y: 0 }
+    const n = cluster.length
+    const radius = Math.max(160, Math.min(320, 50 + n * 18))
+
+    cluster.forEach((sat, i) => {
+      // Golden ratio angle distribution for organic look
+      const angle = (i * (2 * Math.PI / n)) + (i % 2 === 0 ? 0.2 : -0.2)
+      // Slight radius jitter for realistic physics cluster
+      const r = radius + (i % 3) * 28
+      const x = hubPos.x + r * Math.cos(angle)
+      const y = hubPos.y + r * Math.sin(angle)
+      placed.set(String(sat.id), { x, y })
+    })
+  })
+
+  // Build React Flow nodes
+  rawNodes.forEach((n) => {
+    const id = String(n.id)
+    const pos = placed.get(id) || {
+      x: (Math.random() - 0.5) * 400,
+      y: (Math.random() - 0.5) * 400,
+    }
+
+    flowNodes.push({
+      id,
+      type: 'neo4jNode',
+      position: pos,
+      data: {
+        id,
+        label: n.label ?? n.name ?? id,
+        type: n.type ?? 'Entity',
+        properties: n.properties ?? {},
+      },
+    })
+  })
+
+  // Build React Flow edges with Neo4j-style pills & directional arrows
   const flowEdges = []
   rawEdges.forEach((e, i) => {
-    const src = lookup.get(String(e.source))
-    const tgt = lookup.get(String(e.target))
-    if (!src || !tgt) return
+    const sId = String(e.source)
+    const tId = String(e.target)
+    if (!nodeMap.has(sId) || !nodeMap.has(tId)) return
+
     flowEdges.push({
-      id: `e-${src.id}-${tgt.id}-${i}`,
-      source: String(src.id),
-      target: String(tgt.id),
+      id: `edge-${sId}-${tId}-${i}`,
+      source: sId,
+      target: tId,
       label: e.relation ?? e.type ?? '',
-      labelStyle: { fill: '#a1a1aa', fontSize: 10 },
-      labelBgStyle: { fill: '#09090b', fillOpacity: 0.85 },
-      animated: true,
-      type: 'smoothstep',
+      type: 'default', // curved bezier
+      animated: false,
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 14,
+        height: 14,
+        color: '#64748b',
+      },
+      style: {
+        stroke: '#475569',
+        strokeWidth: 1.5,
+      },
+      labelStyle: {
+        fill: '#cbd5e1',
+        fontSize: 10,
+        fontWeight: 600,
+        fontFamily: 'monospace',
+      },
+      labelBgStyle: {
+        fill: '#0f172a',
+        fillOpacity: 0.9,
+        rx: 4,
+        ry: 4,
+      },
+      labelBgPadding: [6, 3],
+      data: {
+        relation: e.relation ?? e.type,
+        sourceLabel: nodeMap.get(sId)?.label,
+        targetLabel: nodeMap.get(tId)?.label,
+      },
     })
   })
 
   return { nodes: flowNodes, edges: flowEdges }
 }
 
-export default function FlowGraph({ graph }) {
-  const { nodes, edges } = toFlowData(graph)
+export default function FlowGraph({ graph, onSelectElement }) {
+  const { nodes, edges } = useMemo(() => toNeo4jLayout(graph), [graph])
+
+  const onNodeClick = useCallback(
+    (_, node) => {
+      if (onSelectElement) onSelectElement({ type: 'node', data: node.data })
+    },
+    [onSelectElement]
+  )
+
+  const onEdgeClick = useCallback(
+    (_, edge) => {
+      if (onSelectElement) onSelectElement({ type: 'edge', data: edge.data })
+    },
+    [onSelectElement]
+  )
+
+  const onPaneClick = useCallback(() => {
+    if (onSelectElement) onSelectElement(null)
+  }, [onSelectElement])
 
   return (
-    <div className="h-[60vh] min-h-96 w-full rounded-lg border border-border bg-card/30">
+    <div className="relative h-[65vh] min-h-[500px] w-full rounded-xl border border-slate-800 bg-[#0d1117] overflow-hidden shadow-2xl">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
+        onNodeClick={onNodeClick}
+        onEdgeClick={onEdgeClick}
+        onPaneClick={onPaneClick}
         fitView
-        fitViewOptions={{ padding: 0.15 }}
-        minZoom={0.05}
-        maxZoom={2}
+        fitViewOptions={{ padding: 0.2 }}
+        minZoom={0.1}
+        maxZoom={2.5}
         proOptions={{ hideAttribution: true }}
-        defaultEdgeOptions={{ animated: true, type: 'smoothstep' }}
         nodesDraggable
         nodesConnectable={false}
         elementsSelectable
       >
-        <Background gap={18} color="#27272a" />
-        <Controls showInteractive={false} />
+        <Background gap={24} size={1.2} color="#21262d" />
+        <Controls
+          className="!bg-[#161b22] !border-slate-800 !text-slate-300 [&>button]:!border-slate-800"
+          showInteractive={false}
+        />
         <MiniMap
-          pannable
-          zoomable
-          maskColor="rgba(9,9,11,0.7)"
-          nodeColor={(n) => MINIMAP_COLORS[n.data?.type] ?? '#8b5cf6'}
+          nodeColor={(n) => MINIMAP_COLORS[n.data?.type] || '#818cf8'}
+          maskColor="rgba(13, 17, 23, 0.75)"
+          className="!bg-[#161b22] !border !border-slate-800 !rounded-lg"
         />
       </ReactFlow>
     </div>

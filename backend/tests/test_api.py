@@ -116,6 +116,12 @@ def api(monkeypatch):
         "node_count": 1, "edge_count": 1,
         "truncated": False, "focused": False,
     }))
+    monkeypatch.setattr(routes, "sample_graph", returns({
+        "nodes": [{"id": "n1", "label": "GraphRAG", "type": "Entity"}],
+        "edges": [{"source": "n1", "target": "n2", "relation": "EXTENDS"}],
+        "node_count": 1, "edge_count": 1,
+        "focused": False, "sample": True,
+    }))
     monkeypatch.setattr(routes, "focused_graph", returns({
         "nodes": [{"id": "n1", "label": "GraphRAG", "type": "Entity"}],
         "edges": [], "node_count": 1, "edge_count": 0,
